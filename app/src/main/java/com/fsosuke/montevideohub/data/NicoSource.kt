@@ -89,7 +89,7 @@ object NicoSource {
     private fun parseItems(items: JSONArray?): List<Track> =
         items.objects()
             .map { it.optJSONObject("essential") ?: it.optJSONObject("content") ?: it }
-            .filter { !it.optBoolean("isPaymentRequired") && it.has("id") }
+            .filter { !it.optBoolean("isPaymentRequired") && it.optString("id").matches(Regex("[a-z]{2}\\d+")) }
             .map { o ->
                 val owner = o.optJSONObject("owner")
                 val thumb = o.optJSONObject("thumbnail")
