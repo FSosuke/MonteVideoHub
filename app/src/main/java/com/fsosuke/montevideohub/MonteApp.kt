@@ -1,6 +1,7 @@
 package com.fsosuke.montevideohub
 
 import android.app.Application
+import com.fsosuke.montevideohub.data.Favorites
 import com.fsosuke.montevideohub.data.History
 import com.fsosuke.montevideohub.data.Http
 import com.fsosuke.montevideohub.data.NicoAccount
@@ -19,6 +20,7 @@ class MonteApp : Application() {
         Settings.init(this)
         NicoAccount.init(this)
         History.init(this)
+        Favorites.init(this)
         SubscriptionStore.init(this)
         DownloadStore.init(this)
         DownloadManager.init(this)

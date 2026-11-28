@@ -25,6 +25,9 @@ data class Track(
     val channelAvatar: String? = null,
     /** Veröffentlichungszeitpunkt (Epoch-ms), -1 = unbekannt */
     val uploadedAt: Long = -1,
+    /** Anzahl Kommentare / Likes (niconico), -1 = unbekannt */
+    val comments: Long = -1,
+    val likes: Long = -1,
 ) {
     /** Eindeutiger Schlüssel, wird auch als Media3-mediaId verwendet. */
     val key: String get() = "${source.name}:$id"
@@ -35,3 +38,20 @@ data class Track(
  * @param videoUri separater Videostream (YouTube liefert Bild und Ton getrennt), sonst null
  */
 data class ResolvedStream(val uri: String, val mimeType: String?, val videoUri: String? = null)
+
+/** Zusatzinfos für die Wiedergabeseite (Tags, Zahlen, ähnliche Videos, niconico-Kommentare). */
+data class VideoDetails(
+    val views: Long = -1,
+    val likes: Long = -1,
+    val comments: Long = -1,
+    val mylists: Long = -1,
+    val uploadedAt: Long = -1,
+    val tags: List<String> = emptyList(),
+    val ownerName: String? = null,
+    val ownerAvatar: String? = null,
+    val related: List<Track> = emptyList(),
+    val danmaku: List<NicoComment> = emptyList(),
+)
+
+/** Ein niconico-Kommentar: Zeitpunkt im Video, Text, Befehle (Farbe, Größe, Position). */
+data class NicoComment(val vposMs: Long, val body: String, val commands: List<String>)

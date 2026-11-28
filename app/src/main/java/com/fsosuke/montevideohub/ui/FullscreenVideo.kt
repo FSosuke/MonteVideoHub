@@ -71,7 +71,14 @@ import kotlinx.coroutines.delay
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun FullscreenVideo(state: PlayerUiState, player: Player?, vm: PlayerViewModel, onExit: () -> Unit) {
+fun FullscreenVideo(
+    state: PlayerUiState,
+    player: Player?,
+    vm: PlayerViewModel,
+    danmaku: List<com.fsosuke.montevideohub.data.NicoComment>,
+    commentsOn: Boolean,
+    onExit: () -> Unit,
+) {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity) {
         val window = activity?.window
@@ -111,6 +118,9 @@ fun FullscreenVideo(state: PlayerUiState, player: Player?, vm: PlayerViewModel, 
             resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT,
             modifier = Modifier.fillMaxSize(),
         )
+        if (commentsOn) {
+            com.fsosuke.montevideohub.ui.components.DanmakuOverlay(danmaku, state.positionMs, state.isPlaying)
+        }
 
         AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
             Box(

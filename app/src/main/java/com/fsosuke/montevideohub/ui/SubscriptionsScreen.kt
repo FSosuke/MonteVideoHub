@@ -102,7 +102,7 @@ fun SubscriptionsScreen(
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Box(Modifier.weight(1f)) { ScreenTitle("Abos") }
+                    Box(Modifier.weight(1f)) { ScreenTitle("フォロー") }
                     IconButton(onClick = onAddChannel) { Icon(Icons.Rounded.PersonAddAlt, "Kanal hinzufügen", tint = Snow) }
                     IconButton(onClick = onImport) { Icon(Icons.Rounded.FileOpen, "Abos importieren", tint = Snow) }
                 }

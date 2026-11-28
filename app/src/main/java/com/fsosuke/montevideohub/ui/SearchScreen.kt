@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -39,6 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -75,15 +80,19 @@ fun SearchScreen(
     updateAvailable: Boolean,
     checkingUpdate: Boolean,
     onUpdateClick: () -> Unit,
+    onSettings: () -> Unit,
+    focusRequest: Int = 0,
 ) {
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequest) { if (focusRequest > 0) runCatching { focusRequester.requestFocus() } }
     Column(
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .padding(bottom = contentPadding.calculateBottomPadding())
     ) {
-        Header(updateAvailable, checkingUpdate, onUpdateClick)
+        Header(updateAvailable, checkingUpdate, onUpdateClick, onSettings)
 
         OutlinedTextField(
             value = state.query,
@@ -113,7 +122,8 @@ fun SearchScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .focusRequester(focusRequester),
         )
 
         Row(
@@ -181,10 +191,10 @@ fun SearchScreen(
 }
 
 @Composable
-fun Header(updateAvailable: Boolean, checking: Boolean, onUpdateClick: () -> Unit) {
+fun Header(updateAvailable: Boolean, checking: Boolean, onUpdateClick: () -> Unit, onSettings: (() -> Unit)? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
     ) {
     Column(Modifier.weight(1f)) {
         Text(
@@ -193,16 +203,10 @@ fun Header(updateAvailable: Boolean, checking: Boolean, onUpdateClick: () -> Uni
                 withStyle(SpanStyle(color = MontedioYellow)) { append("Video") }
                 append("Hub")
             },
-            fontSize = 30.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
             color = Snow,
-        )
-        Text(
-            "M O N T E D I O   Y A M A G A T A",
-            fontSize = 11.sp,
-            letterSpacing = 1.sp,
-            color = Snow.copy(alpha = 0.6f),
         )
     }
         IconButton(onClick = onUpdateClick) {
@@ -212,6 +216,11 @@ fun Header(updateAvailable: Boolean, checking: Boolean, onUpdateClick: () -> Uni
                 BadgedBox(badge = { if (updateAvailable) Badge(containerColor = MontedioYellow) }) {
                     Icon(Icons.Rounded.SystemUpdate, contentDescription = "Nach Updates suchen")
                 }
+            }
+        }
+        if (onSettings != null) {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Rounded.Settings, contentDescription = "設定")
             }
         }
     }

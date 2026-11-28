@@ -9,7 +9,14 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import android.net.Uri
 import androidx.media3.common.MediaMetadata
+import com.fsosuke.montevideohub.data.Favorites
 import com.fsosuke.montevideohub.data.History
+import com.fsosuke.montevideohub.data.NicoSource
+import com.fsosuke.montevideohub.data.Source
+import com.fsosuke.montevideohub.data.VideoDetails
+import com.fsosuke.montevideohub.data.YouTubeSource
+import com.fsosuke.montevideohub.playback.toTrack
+import kotlinx.coroutines.flow.collectLatest
 import com.fsosuke.montevideohub.data.Settings
 import com.fsosuke.montevideohub.download.DownloadEntry
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,7 +49,33 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _resolving = MutableStateFlow<Set<String>>(emptySet())
     val resolving: StateFlow<Set<String>> = _resolving.asStateFlow()
 
+    /** Details zum aktuellen Titel (Tags, Zahlen, ähnliche Videos, Kommentare). */
+    private val _details = MutableStateFlow(DetailsState())
+    val details: StateFlow<DetailsState> = _details.asStateFlow()
+
     init {
+        viewModelScope.launch {
+            state.map { it.current }.distinctUntilChanged { a, b -> a?.mediaId == b?.mediaId }.collectLatest { entry ->
+                val track = entry?.toTrack()
+                if (track == null) {
+                    _details.value = DetailsState()
+                    return@collectLatest
+                }
+                _details.value = DetailsState(key = track.key, loading = true)
+                val result = runCatching {
+                    when (track.source) {
+                        Source.YOUTUBE -> YouTubeSource.details(track.id)
+                        Source.NICONICO -> NicoSource.details(track.id)
+                    }
+                }
+                _details.value = DetailsState(
+                    key = track.key,
+                    loading = false,
+                    details = result.getOrNull(),
+                    error = result.exceptionOrNull()?.message,
+                )
+            }
+        }
         viewModelScope.launch { connection.errors.collect { _messages.emit(it) } }
         // Einstellungen (Video-Modus, max. Qualität) live auf den Player anwenden
         viewModelScope.launch {
@@ -101,6 +134,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _messages.tryEmit("Zur Warteschlange hinzugefügt")
     }
 
+    /** „いいね“ – lokal als Favorit speichern. */
+    fun toggleFavorite(track: Track) {
+        val now = Favorites.toggle(track)
+        _messages.tryEmit(if (now) "いいね！ – zu „いいね“ in der Bibliothek hinzugefügt" else "Aus „いいね“ entfernt")
+    }
+
     fun togglePlayPause() = connection.use { c ->
         when {
             c.isPlaying -> c.pause()
@@ -156,3 +195,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         connection.release()
     }
 }
+
+data class DetailsState(
+    val key: String? = null,
+    val loading: Boolean = false,
+    val details: VideoDetails? = null,
+    val error: String? = null,
+)

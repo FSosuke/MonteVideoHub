@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ fun SettingsScreen(
     onChangeFolder: () -> Unit,
     onClearHistory: () -> Unit,
     onCheckUpdate: () -> Unit,
+    onClose: (() -> Unit)? = null,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
@@ -59,7 +61,20 @@ fun SettingsScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        item { ScreenTitle("Einstellungen") }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onClose != null) {
+                    androidx.compose.material3.IconButton(onClick = onClose) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Rounded.Close,
+                            contentDescription = "Schließen",
+                            tint = Snow,
+                        )
+                    }
+                }
+                ScreenTitle("設定 · Einstellungen")
+            }
+        }
 
         item {
             Group("Konten") {

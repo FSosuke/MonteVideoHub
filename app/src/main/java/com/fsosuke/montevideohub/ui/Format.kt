@@ -32,3 +32,18 @@ fun formatViews(views: Long): String = when {
     views >= 1_000 -> String.format(Locale.GERMANY, "%.1f Tsd. Aufrufe", views / 1_000.0)
     else -> "$views Aufrufe"
 }
+
+/** Zahl mit Tausendertrennzeichen wie auf niconico („18,785,640“), leer wenn unbekannt. */
+fun formatCount(n: Long): String = if (n < 0) "" else String.format(Locale.US, "%,d", n)
+
+/** Japanische Zeitangabe wie auf niconico: „3時間前“, „2日前“, ältere als Datum. */
+fun formatAgeJa(epochMs: Long): String {
+    if (epochMs <= 0) return ""
+    val s = ((System.currentTimeMillis() - epochMs) / 1000).coerceAtLeast(0)
+    return when {
+        s < 3600 -> "${(s / 60).coerceAtLeast(1)}分前"
+        s < 86_400 -> "${s / 3600}時間前"
+        s < 86_400L * 7 -> "${s / 86_400}日前"
+        else -> java.text.SimpleDateFormat("yyyy/MM/dd", Locale.JAPAN).format(java.util.Date(epochMs))
+    }
+}

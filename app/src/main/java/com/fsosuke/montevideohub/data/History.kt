@@ -44,6 +44,9 @@ fun Track.toJson(): JSONObject = JSONObject()
     .put("views", views)
     .put("channelId", channelId)
     .put("channelAvatar", channelAvatar)
+    .put("uploadedAt", uploadedAt)
+    .put("comments", comments)
+    .put("likes", likes)
 
 fun JSONObject.toTrack(): Track? = runCatching {
     Track(
@@ -56,5 +59,8 @@ fun JSONObject.toTrack(): Track? = runCatching {
         views = optLong("views", -1),
         channelId = optString("channelId").takeIf { it.isNotBlank() && it != "null" },
         channelAvatar = optString("channelAvatar").takeIf { it.isNotBlank() && it != "null" },
+        uploadedAt = optLong("uploadedAt", -1),
+        comments = optLong("comments", -1),
+        likes = optLong("likes", -1),
     )
 }.getOrNull()

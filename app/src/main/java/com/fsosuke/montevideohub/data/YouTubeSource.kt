@@ -108,6 +108,35 @@ object YouTubeSource {
         }.toList()
     }
 
+    // Kleiner Cache, damit Wiedergabe, Details und Downloads nicht mehrfach dieselbe Seite laden.
+    private val infoCache = object : LinkedHashMap<String, Pair<Long, StreamInfo>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, StreamInfo>>?) = size > 20
+    }
+
+    private fun info(id: String): StreamInfo {
+        val now = System.currentTimeMillis()
+        synchronized(infoCache) {
+            infoCache[id]?.takeIf { now - it.first < 30 * 60 * 1000 }?.let { return it.second }
+        }
+        val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$id")
+        synchronized(infoCache) { infoCache[id] = now to info }
+        return info
+    }
+
+    /** Tags, Zahlen und ähnliche Videos für die Wiedergabeseite. */
+    suspend fun details(id: String): VideoDetails = withContext(Dispatchers.IO) {
+        val info = info(id)
+        VideoDetails(
+            views = info.viewCount,
+            likes = info.likeCount,
+            uploadedAt = runCatching { info.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: -1,
+            tags = info.tags.orEmpty().take(12),
+            ownerName = info.uploaderName,
+            ownerAvatar = runCatching { info.uploaderAvatars.maxByOrNull { it.height }?.url }.getOrNull(),
+            related = runCatching { info.relatedItems.toTracks() }.getOrDefault(emptyList()).filter { it.id != id },
+        )
+    }
+
     /** Verfügbare Kiosk-IDs (für Diagnose). */
     fun kioskIds(): List<String> = service.kioskList.availableKiosks.toList()
 
@@ -134,7 +163,7 @@ object YouTubeSource {
      * Keine Werbung – wir spielen die Streams direkt ab. Im Audio-Modus wird das Video nicht geladen.
      */
     suspend fun resolve(id: String): ResolvedStream = withContext(Dispatchers.IO) {
-        val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$id")
+        val info = info(id)
         val best = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .maxByOrNull { it.averageBitrate }
@@ -161,7 +190,7 @@ object YouTubeSource {
 
     suspend fun downloadStreams(id: String, withVideo: Boolean, maxHeight: Int): DownloadStreams =
         withContext(Dispatchers.IO) {
-            val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$id")
+            val info = info(id)
             val progressive = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             val audio = progressive.filter { it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
                 ?: throw IOException("Kein M4A-Audiostream verfügbar")

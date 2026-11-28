@@ -57,17 +57,18 @@ fun DownloadsScreen(
     onDelete: (DownloadEntry) -> Unit,
     onRetry: (DownloadTask) -> Unit,
     onCancel: (DownloadTask) -> Unit,
+    embedded: Boolean = false,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
+        modifier = if (embedded) Modifier.fillMaxSize() else Modifier
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        item { ScreenTitle("Downloads") }
+        if (!embedded) item { ScreenTitle("Downloads") }
         item {
             Surface(
                 onClick = onChangeFolder,

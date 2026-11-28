@@ -53,6 +53,36 @@ class LiveSourcesTest {
     }
 
     @Test
+    fun rankingVariants(): Unit = runBlocking {
+        for (term in listOf("hour", "24h", "week", "month")) {
+            val r = runCatching { NicoSource.ranking("music_sound", term) }
+            println("Ranking music_sound/$term: ${r.getOrNull()?.size} ${r.exceptionOrNull() ?: ""}")
+        }
+        for (tag in listOf("VOCALOID", "歌ってみた", "演奏してみた")) {
+            val r = runCatching { NicoSource.ranking("music_sound", "24h", tag) }
+            println("Ranking Tag $tag: ${r.getOrNull()?.size} ${r.getOrNull()?.firstOrNull()?.title} ${r.exceptionOrNull() ?: ""}")
+        }
+        val r = NicoSource.ranking("music_sound")
+        r.take(2).forEach { println("  ${it.title} | views=${it.views} comments=${it.comments} likes=${it.likes}") }
+        assertTrue(r.isNotEmpty())
+    }
+
+    @Test
+    fun watchDetails(): Unit = runBlocking {
+        val d = NicoSource.details("sm9")
+        println("niconico sm9: views=${d.views} comments=${d.comments} mylist=${d.mylists} likes=${d.likes} owner=${d.ownerName}")
+        println("  Tags: ${d.tags}")
+        println("  Kommentare: ${d.danmaku.size}, z. B. ${d.danmaku.take(5).map { "${it.vposMs}ms ${it.body} ${it.commands}" }}")
+        println("  Ähnlich: ${d.related.size}, z. B. ${d.related.take(3).map { it.title }}")
+        val rel = runCatching { NicoSource.related("sm9") }
+        println("  recommend-API direkt: ${rel.getOrNull()?.size} ${rel.exceptionOrNull() ?: ""}")
+        assertTrue(d.tags.isNotEmpty())
+        assertTrue("Keine Kommentare", d.danmaku.isNotEmpty())
+        val yt = runCatching { YouTubeSource.details("ZRtdQ81jPUQ") }
+        println("YouTube-Details: ${yt.getOrNull()?.let { "views=${it.views} likes=${it.likes} tags=${it.tags.take(5)} related=${it.related.size}" }} ${yt.exceptionOrNull() ?: ""}")
+    }
+
+    @Test
     fun subscriptionFeeds(): Unit = runBlocking {
         val yt = YouTubeSource.channelFeed("UCvpredjG93ifbCP1Y77JyFA")
         println("YouTube-RSS YOASOBI: ${yt.size} Videos")

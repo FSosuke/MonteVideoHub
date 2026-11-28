@@ -44,10 +44,14 @@ object NicoSource {
         )
     }
 
-    /** Ranking der letzten 24 h, z. B. genre = "music_sound" oder "all". */
-    suspend fun ranking(genre: String = "music_sound"): List<Track> = withContext(Dispatchers.IO) {
+    /**
+     * Ranking, z. B. genre = "music_sound" oder "all"; term = "hour" | "24h" | "week" | "month" | "total";
+     * tag = Tag-Ranking innerhalb des Genres (z. B. „VOCALOID“).
+     */
+    suspend fun ranking(genre: String = "music_sound", term: String = "24h", tag: String? = null): List<Track> = withContext(Dispatchers.IO) {
         val url = "https://nvapi.nicovideo.jp/v1/ranking/genre/$genre".toHttpUrl().newBuilder()
-            .addQueryParameter("term", "24h")
+            .addQueryParameter("term", term)
+            .apply { if (tag != null) addQueryParameter("tag", tag) }
             .build()
         parseItems(
             Http.json(Request.Builder().url(url).nicoApiHeaders().build())
@@ -84,7 +88,7 @@ object NicoSource {
     /** Gemeinsames Format von Suche, Ranking und Nutzer-Videos (ggf. in "essential" verpackt). */
     private fun parseItems(items: JSONArray?): List<Track> =
         items.objects()
-            .map { it.optJSONObject("essential") ?: it }
+            .map { it.optJSONObject("essential") ?: it.optJSONObject("content") ?: it }
             .filter { !it.optBoolean("isPaymentRequired") && it.has("id") }
             .map { o ->
                 val owner = o.optJSONObject("owner")
@@ -98,12 +102,86 @@ object NicoSource {
                     thumbnail = listOf("largeUrl", "listingUrl", "url")
                         .firstNotNullOfOrNull { k -> thumb?.optString(k)?.takeIf { it.isNotBlank() && it != "null" } },
                     views = o.optJSONObject("count")?.optLong("view", -1) ?: -1,
+                    comments = o.optJSONObject("count")?.optLong("comment", -1) ?: -1,
+                    likes = o.optJSONObject("count")?.optLong("like", -1) ?: -1,
                     channelId = owner?.takeIf { it.optString("ownerType") == "user" }?.optString("id")
                         ?.takeIf { it.isNotBlank() && it != "null" },
                     channelAvatar = owner?.optString("iconUrl")?.takeIf { it.isNotBlank() && it != "null" },
                     uploadedAt = parseIsoDate(o.optString("registeredAt")),
                 )
             }
+
+    /** Tags, Zahlen, Kommentare (弾幕) und ähnliche Videos für die Wiedergabeseite. */
+    suspend fun details(id: String): VideoDetails = withContext(Dispatchers.IO) {
+        val api = watchData(id, randomTrackId())
+        val video = api.optJSONObject("video")
+        val count = video?.optJSONObject("count")
+        val owner = api.optJSONObject("owner")
+        val channel = api.optJSONObject("channel")
+        val tags = api.optJSONObject("tag")?.optJSONArray("items").objects()
+            .mapNotNull { it.optString("name").takeIf { n -> n.isNotBlank() } }
+        val danmaku = runCatching { comments(api) }.getOrDefault(emptyList())
+        val related = runCatching { related(id) }.getOrElse {
+            tags.firstOrNull()?.let { tag -> runCatching { search(tag, false) }.getOrNull() }.orEmpty()
+        }.filter { it.id != id }
+        VideoDetails(
+            views = count?.optLong("view", -1) ?: -1,
+            likes = count?.optLong("like", -1) ?: -1,
+            comments = count?.optLong("comment", -1) ?: -1,
+            mylists = count?.optLong("mylist", -1) ?: -1,
+            uploadedAt = parseIsoDate(video?.optString("registeredAt")),
+            tags = tags,
+            ownerName = owner?.optString("nickname")?.takeIf { it.isNotBlank() && it != "null" }
+                ?: channel?.optString("name")?.takeIf { it.isNotBlank() && it != "null" },
+            ownerAvatar = owner?.optString("iconUrl")?.takeIf { it.isNotBlank() && it != "null" },
+            related = related,
+            danmaku = danmaku,
+        )
+    }
+
+    /** Kommentare über den nv-comment-Server (wie im Browser). */
+    private fun comments(api: JSONObject): List<NicoComment> {
+        val nv = api.optJSONObject("comment")?.optJSONObject("nvComment") ?: return emptyList()
+        val body = JSONObject()
+            .put("params", nv.getJSONObject("params"))
+            .put("threadKey", nv.optString("threadKey"))
+            .put("additionals", JSONObject())
+            .toString()
+            .toRequestBody("application/json".toMediaType())
+        val json = Http.json(
+            Request.Builder()
+                .url(nv.getString("server").trimEnd('/') + "/v1/threads")
+                .post(body)
+                .nicoApiHeaders()
+                .build()
+        )
+        return json.getJSONObject("data").optJSONArray("threads").objects()
+            .flatMap { t -> t.optJSONArray("comments").objects() }
+            .mapNotNull { c ->
+                val text = c.optString("body").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                NicoComment(
+                    vposMs = c.optLong("vposMs"),
+                    body = text,
+                    commands = c.optJSONArray("commands")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+                )
+            }
+            .sortedBy { it.vposMs }
+    }
+
+    /** Empfehlungen zu einem Video (wie „関連動画“ auf der Wiedergabeseite). */
+    suspend fun related(id: String): List<Track> = withContext(Dispatchers.IO) {
+        val url = "https://nvapi.nicovideo.jp/v1/recommend".toHttpUrl().newBuilder()
+            .addQueryParameter("recipeId", "video_watch_recommendation")
+            .addQueryParameter("videoId", id)
+            .addQueryParameter("limit", "25")
+            .addQueryParameter("site", "nicovideo")
+            .addQueryParameter("_frontendId", "6")
+            .addQueryParameter("_frontendVersion", "0")
+            .build()
+        val items = Http.json(Request.Builder().url(url).nicoApiHeaders().build())
+            .getJSONObject("data").optJSONArray("items")
+        parseItems(items).ifEmpty { throw IOException("Keine Empfehlungen") }
+    }
 
     suspend fun resolve(id: String): ResolvedStream = withContext(Dispatchers.IO) {
         val trackId = randomTrackId()

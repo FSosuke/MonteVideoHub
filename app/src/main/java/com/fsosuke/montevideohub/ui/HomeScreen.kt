@@ -1,60 +1,70 @@
 package com.fsosuke.montevideohub.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.fsosuke.montevideohub.data.DownloadFormat
-import com.fsosuke.montevideohub.data.Source
-import com.fsosuke.montevideohub.data.SourceFilter
+import androidx.compose.ui.unit.sp
 import com.fsosuke.montevideohub.data.Track
-import com.fsosuke.montevideohub.ui.components.SmallCard
-import com.fsosuke.montevideohub.ui.components.SourceBadge
-import com.fsosuke.montevideohub.ui.components.VideoCard
+import com.fsosuke.montevideohub.ui.components.GridCard
+import com.fsosuke.montevideohub.ui.components.RowCard
+import com.fsosuke.montevideohub.ui.components.TrackActions
+import com.fsosuke.montevideohub.ui.theme.Mist
 import com.fsosuke.montevideohub.ui.theme.MontedioYellow
 import com.fsosuke.montevideohub.ui.theme.Navy800
 import com.fsosuke.montevideohub.ui.theme.Navy900
 import com.fsosuke.montevideohub.ui.theme.Snow
 
-/** Startseite wie bei YouTube/niconico: Filter-Chips, „Zuletzt gespielt“, Trends und Rankings. */
+/** Schnellwahl-Chips der Startseite – führen zu Folge-Seiten wie bei niconico. */
+enum class HomeChip(val label: String) { RECOMMENDED("おすすめ"), FOLLOWING("フォロー中"), VOCALOID("VOCALOID"), UTATTEMITA("歌ってみた"), YOUTUBE("YouTube") }
+
+/** B: Startseite im Stil der niconico-Startseite. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     history: List<Track>,
+    feed: List<Track>,
     resolving: Set<String>,
     contentPadding: PaddingValues,
-    onFilter: (SourceFilter) -> Unit,
+    actions: TrackActions,
     onRefresh: () -> Unit,
-    onPlay: (Track) -> Unit,
-    onPlayNext: (Track) -> Unit,
-    onEnqueue: (Track) -> Unit,
-    onDownload: (Track, DownloadFormat) -> Unit,
-    onToggleSubscribe: (Track) -> Unit,
-    feed: List<Track>,
-    onShowSubscriptions: () -> Unit,
+    onSearchClick: () -> Unit,
+    onChip: (HomeChip) -> Unit,
+    onMoreFollowing: () -> Unit,
+    onMoreRanking: (RankingTab) -> Unit,
     header: @Composable () -> Unit,
 ) {
     PullToRefreshBox(
@@ -70,122 +80,135 @@ fun HomeScreen(
         ) {
             item { header() }
             item {
+                Surface(
+                    onClick = onSearchClick,
+                    shape = RoundedCornerShape(20.dp),
+                    color = Navy800,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(42.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp)) {
+                        Icon(Icons.Rounded.Search, null, tint = Mist, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("キーワード・タグで検索", fontSize = 13.sp, color = Mist)
+                    }
+                }
+            }
+            item {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    SourceFilter.entries.forEach { f ->
-                        FilterChip(
-                            selected = state.filter == f,
-                            onClick = { onFilter(f) },
-                            label = { Text(f.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Navy800.copy(alpha = 0.6f),
-                                labelColor = Snow,
-                                selectedContainerColor = MontedioYellow,
-                                selectedLabelColor = Navy900,
-                            ),
-                        )
-                    }
-                }
-            }
-
-            val recent = history.filter { state.filter.matches(it.source) }
-            if (recent.isNotEmpty()) {
-                item { SectionTitle("Zuletzt gespielt", null) }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(recent.take(20), key = { "h_" + it.key }) { track ->
-                            SmallCard(track, onPlay = { onPlay(track) })
+                    HomeChip.entries.forEach { chip ->
+                        val selected = chip == HomeChip.RECOMMENDED
+                        Surface(
+                            onClick = { onChip(chip) },
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selected) MontedioYellow else Color.Transparent,
+                            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.height(32.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    chip.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) Navy900 else Snow,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            val newFromSubs = feed.filter { state.filter.matches(it.source) }.take(5)
-            if (newFromSubs.isNotEmpty()) {
-                item(key = "subs_title") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { SectionTitle("Neu von deinen Abos", null) }
-                        TextButton(onClick = onShowSubscriptions, modifier = Modifier.padding(end = 8.dp, top = 12.dp)) {
-                            Text("Alle", color = MontedioYellow, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                items(newFromSubs, key = { "s_" + it.key }) { track ->
-                    VideoCard(
-                        track = track,
-                        resolving = track.key in resolving,
-                        onPlay = { onPlay(track) },
-                        onPlayNext = { onPlayNext(track) },
-                        onEnqueue = { onEnqueue(track) },
-                        onDownload = { onDownload(track, it) },
-                        onToggleSubscribe = { onToggleSubscribe(track) },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
+            if (feed.isNotEmpty()) {
+                item { SectionHeader("フォロー中の新着", onMoreFollowing) }
+                item { TrackRowStrip(feed.take(15), resolving, actions, "f") }
+            }
+            if (history.isNotEmpty()) {
+                item { SectionHeader("最近再生した動画", null) }
+                item { TrackRowStrip(history.take(15), resolving, actions, "h") }
             }
 
-            state.sections.filter { state.filter.matches(it.source) }.forEach { section ->
-                item(key = "t_" + section.title) { SectionTitle(section.title, section.source) }
-                section.error?.let { err ->
-                    item(key = "e_" + section.title) {
-                        Text(
-                            "Konnte nicht geladen werden: $err",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                items(section.tracks.distinctBy { it.key }.take(15), key = { section.title + it.key }) { track ->
-                    VideoCard(
-                        track = track,
-                        resolving = track.key in resolving,
-                        onPlay = { onPlay(track) },
-                        onPlayNext = { onPlayNext(track) },
-                        onEnqueue = { onEnqueue(track) },
-                        onDownload = { onDownload(track, it) },
-                        onToggleSubscribe = { onToggleSubscribe(track) },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            if (!state.loading && state.sections.isEmpty() && recent.isEmpty()) {
-                item {
-                    Text(
-                        "Zum Aktualisieren nach unten ziehen",
-                        color = Snow.copy(alpha = 0.8f),
-                        modifier = Modifier.padding(32.dp),
-                    )
-                }
-            }
+            gridSection("音楽・サウンド ランキング", state.music, resolving, actions, ranked = true) { onMoreRanking(RankingTab.MUSIC) }
+            gridSection("YouTube 急上昇", state.youtube, resolving, actions, ranked = true) { onMoreRanking(RankingTab.YOUTUBE) }
+            gridSection("総合 ランキング", state.all, resolving, actions, ranked = true) { onMoreRanking(RankingTab.ALL) }
         }
     }
 }
 
-private fun SourceFilter.matches(source: Source) = when (this) {
-    SourceFilter.ALL -> true
-    SourceFilter.YOUTUBE -> source == Source.YOUTUBE
-    SourceFilter.NICONICO -> source == Source.NICONICO
+private fun LazyListScope.gridSection(
+    title: String,
+    section: HomeSection,
+    resolving: Set<String>,
+    actions: TrackActions,
+    ranked: Boolean,
+    onMore: () -> Unit,
+) {
+    if (section.tracks.isEmpty() && section.error == null) return
+    item(key = "t_$title") { SectionHeader(title, onMore) }
+    section.error?.let {
+        item(key = "e_$title") {
+            Text(
+                "読み込めませんでした: $it",
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+    val rows = section.tracks.take(6).chunked(2)
+    rows.forEachIndexed { rowIndex, pair ->
+        item(key = "g_${title}_$rowIndex") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            ) {
+                pair.forEachIndexed { i, track ->
+                    GridCard(
+                        track = track,
+                        rank = if (ranked) rowIndex * 2 + i + 1 else null,
+                        resolving = track.key in resolving,
+                        actions = actions,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
-private fun SectionTitle(title: String, source: Source?) {
+private fun SectionHeader(title: String, onMore: (() -> Unit)?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
     ) {
-        if (source != null) {
-            SourceBadge(source)
-            Spacer(Modifier.width(8.dp))
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Snow, modifier = Modifier.weight(1f))
+        if (onMore != null) {
+            TextButton(onClick = onMore) { Text("もっと見る", fontSize = 12.sp, color = MontedioYellow) }
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Snow)
     }
 }
+
+@Composable
+private fun TrackRowStrip(tracks: List<Track>, resolving: Set<String>, actions: TrackActions, prefix: String) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(bottom = 8.dp),
+    ) {
+        items(tracks, key = { prefix + it.key }) { track ->
+            RowCard(track, track.key in resolving, actions)
+        }
+    }
+}
+
