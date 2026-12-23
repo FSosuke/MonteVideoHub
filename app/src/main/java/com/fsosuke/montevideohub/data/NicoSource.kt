@@ -27,16 +27,31 @@ object NicoSource {
     }
 
     /** Gleiche Suche wie auf nicovideo.jp (liefert auch Uploader-Namen). */
-    suspend fun search(query: String, musicOnly: Boolean): List<Track> = withContext(Dispatchers.IO) {
-        val url = SEARCH_URL.toHttpUrl().newBuilder()
-            .addQueryParameter("keyword", query)
-            .addQueryParameter("sortKey", "hot")
-            .addQueryParameter("sortOrder", "none")
-            .addQueryParameter("pageSize", "30")
-            .addQueryParameter("page", "1")
-            .apply { if (musicOnly) addQueryParameter("genres", "music_sound") }
-            .build()
+    suspend fun search(query: String, musicOnly: Boolean): List<Track> =
+        query(keyword = query, genre = if (musicOnly) "music_sound" else null)
 
+    /** Suche nach Stichwort oder exaktem Tag, mit Sortierung, Seiten und Längenfilter. */
+    suspend fun query(
+        keyword: String? = null,
+        tag: String? = null,
+        sort: NicoSort = NicoSort.HOT,
+        page: Int = 1,
+        genre: String? = null,
+        minDurationSec: Int? = null,
+        maxDurationSec: Int? = null,
+    ): List<Track> = withContext(Dispatchers.IO) {
+        val url = SEARCH_URL.toHttpUrl().newBuilder()
+            .addQueryParameter(if (tag != null) "tag" else "keyword", tag ?: keyword.orEmpty())
+            .addQueryParameter("sortKey", sort.key)
+            .addQueryParameter("sortOrder", if (sort == NicoSort.HOT) "none" else "desc")
+            .addQueryParameter("pageSize", "30")
+            .addQueryParameter("page", page.toString())
+            .apply {
+                if (genre != null) addQueryParameter("genres", genre)
+                if (minDurationSec != null) addQueryParameter("minDuration", minDurationSec.toString())
+                if (maxDurationSec != null) addQueryParameter("maxDuration", maxDurationSec.toString())
+            }
+            .build()
         parseItems(
             Http.json(Request.Builder().url(url).nicoApiHeaders().build())
                 .getJSONObject("data")
@@ -44,13 +59,34 @@ object NicoSource {
         )
     }
 
+    /** Beliebte Tags eines Genres (für die Tag-Leiste im Ranking). */
+    suspend fun popularTags(genre: String): List<String> = withContext(Dispatchers.IO) {
+        val a = Http.json(
+            Request.Builder().url("https://nvapi.nicovideo.jp/v1/genres/$genre/popular-tags").nicoApiHeaders().build()
+        ).getJSONObject("data").getJSONArray("tags")
+        (0 until a.length()).map { a.getString(it) }
+    }
+
+    /** Profil eines Nutzers. */
+    suspend fun user(id: String): ChannelProfile = withContext(Dispatchers.IO) {
+        val u = Http.json(Request.Builder().url("https://nvapi.nicovideo.jp/v1/users/$id").nicoApiHeaders().build())
+            .getJSONObject("data").getJSONObject("user")
+        ChannelProfile(
+            Subscription(Source.NICONICO, id, u.optString("nickname"), u.optJSONObject("icons")?.optString("large")),
+            followers = u.optLong("followerCount", -1),
+            banner = null,
+            description = stripHtml(u.optString("description")),
+        )
+    }
+
     /**
      * Ranking, z. B. genre = "music_sound" oder "all"; term = "hour" | "24h" | "week" | "month" | "total";
      * tag = Tag-Ranking innerhalb des Genres (z. B. „VOCALOID“).
      */
-    suspend fun ranking(genre: String = "music_sound", term: String = "24h", tag: String? = null): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun ranking(genre: String = "music_sound", term: String = "24h", tag: String? = null, page: Int = 1): List<Track> = withContext(Dispatchers.IO) {
         val url = "https://nvapi.nicovideo.jp/v1/ranking/genre/$genre".toHttpUrl().newBuilder()
             .addQueryParameter("term", term)
+            .addQueryParameter("page", page.toString())
             .apply { if (tag != null) addQueryParameter("tag", tag) }
             .build()
         parseItems(
@@ -61,7 +97,7 @@ object NicoSource {
     }
 
     /** Neueste Videos eines Nutzers (für Abos). */
-    suspend fun userVideos(userId: String): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun userVideos(userId: String, page: Int = 1): List<Track> = withContext(Dispatchers.IO) {
         val urls = listOf(
             "https://nvapi.nicovideo.jp/v3/users/$userId/videos",
             "https://nvapi.nicovideo.jp/v1/users/$userId/videos",
@@ -73,7 +109,7 @@ object NicoSource {
                     .addQueryParameter("sortKey", "registeredAt")
                     .addQueryParameter("sortOrder", "desc")
                     .addQueryParameter("pageSize", "20")
-                    .addQueryParameter("page", "1")
+                    .addQueryParameter("page", page.toString())
                     .build()
                 val items = Http.json(Request.Builder().url(url).nicoApiHeaders().build())
                     .getJSONObject("data").optJSONArray("items")
@@ -131,6 +167,9 @@ object NicoSource {
             mylists = count?.optLong("mylist", -1) ?: -1,
             uploadedAt = parseIsoDate(video?.optString("registeredAt")),
             tags = tags,
+            description = stripHtml(video?.optString("description").orEmpty()),
+            durationSec = video?.optLong("duration", -1) ?: -1,
+            ownerId = owner?.optString("id")?.takeIf { it.isNotBlank() && it != "null" },
             ownerName = owner?.optString("nickname")?.takeIf { it.isNotBlank() && it != "null" }
                 ?: channel?.optString("name")?.takeIf { it.isNotBlank() && it != "null" },
             ownerAvatar = owner?.optString("iconUrl")?.takeIf { it.isNotBlank() && it != "null" },
@@ -267,3 +306,23 @@ internal fun JSONArray?.objects(): List<JSONObject> =
 /** ISO-8601 („2026-10-30T19:32:08+09:00“) → Epoch-ms, -1 bei Fehler. */
 internal fun parseIsoDate(value: String?): Long =
     runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrDefault(-1L)
+
+enum class NicoSort(val key: String) {
+    HOT("hot"), NEW("registeredAt"), VIEWS("viewCount"), COMMENTS("commentCount"), LIKES("likeCount"), MYLISTS("mylistCount"),
+}
+
+/** Kanal- bzw. Nutzerseite. */
+data class ChannelProfile(
+    val subscription: Subscription,
+    val followers: Long,
+    val banner: String?,
+    val description: String,
+)
+
+/** HTML-Beschreibung → lesbarer Text. */
+internal fun stripHtml(html: String): String = html
+    .replace(Regex("(?i)<br\\s*/?>"), "\n")
+    .replace(Regex("<[^>]+>"), "")
+    .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
+    .replace("&amp;", "&")
+    .trim()

@@ -28,6 +28,8 @@ data class Track(
     /** Anzahl Kommentare / Likes (niconico), -1 = unbekannt */
     val comments: Long = -1,
     val likes: Long = -1,
+    /** Hochkant-Kurzvideo (YouTube Short bzw. kurzer niconico-Clip) */
+    val isShort: Boolean = false,
 ) {
     /** Eindeutiger Schlüssel, wird auch als Media3-mediaId verwendet. */
     val key: String get() = "${source.name}:$id"
@@ -47,6 +49,10 @@ data class VideoDetails(
     val mylists: Long = -1,
     val uploadedAt: Long = -1,
     val tags: List<String> = emptyList(),
+    val description: String = "",
+    val durationSec: Long = -1,
+    val ownerId: String? = null,
+    val followers: Long = -1,
     val ownerName: String? = null,
     val ownerAvatar: String? = null,
     val related: List<Track> = emptyList(),

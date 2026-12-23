@@ -23,6 +23,18 @@ data class AppSettings(
     /** Japanisches YouTube als Standard (Trends, Suche, Empfehlungen) */
     val region: Region = Region.JP,
     val autoUpdateCheck: Boolean = true,
+    /** Nach dem letzten Titel automatisch ein ähnliches Video spielen */
+    val autoplay: Boolean = true,
+    /** Beim Verlassen der App als kleines Fenster weiterlaufen */
+    val pip: Boolean = true,
+    /** niconico-Kommentare auf dem Video */
+    val commentsOn: Boolean = true,
+    val commentOpacity: Float = 0.9f,
+    val commentScale: Float = 1f,
+    /** NG-Wörter: Kommentare, die eines davon enthalten, werden ausgeblendet */
+    val ngWords: Set<String> = emptySet(),
+    /** Oberfläche im niconico-Stil auf Japanisch; aus = Sprache des Handys */
+    val japaneseLabels: Boolean = true,
 )
 
 /** App-Einstellungen, gespeichert in SharedPreferences, beobachtbar als StateFlow. */
@@ -47,6 +59,13 @@ object Settings {
             askFolderEachTime = prefs.getBoolean("ask_folder", d.askFolderEachTime),
             region = enumOr(prefs.getString("region", null), d.region),
             autoUpdateCheck = prefs.getBoolean("auto_update", d.autoUpdateCheck),
+            autoplay = prefs.getBoolean("autoplay", d.autoplay),
+            pip = prefs.getBoolean("pip", d.pip),
+            commentsOn = prefs.getBoolean("comments_on", d.commentsOn),
+            commentOpacity = prefs.getFloat("comment_opacity", d.commentOpacity),
+            commentScale = prefs.getFloat("comment_scale", d.commentScale),
+            ngWords = prefs.getStringSet("ng_words", null)?.toSet() ?: d.ngWords,
+            japaneseLabels = prefs.getBoolean("japanese_labels", d.japaneseLabels),
         )
     }
 
@@ -61,6 +80,13 @@ object Settings {
             .putBoolean("ask_folder", s.askFolderEachTime)
             .putString("region", s.region.name)
             .putBoolean("auto_update", s.autoUpdateCheck)
+            .putBoolean("autoplay", s.autoplay)
+            .putBoolean("pip", s.pip)
+            .putBoolean("comments_on", s.commentsOn)
+            .putFloat("comment_opacity", s.commentOpacity)
+            .putFloat("comment_scale", s.commentScale)
+            .putStringSet("ng_words", s.ngWords)
+            .putBoolean("japanese_labels", s.japaneseLabels)
             .apply()
     }
 

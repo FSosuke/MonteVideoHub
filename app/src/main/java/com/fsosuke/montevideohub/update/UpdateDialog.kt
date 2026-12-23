@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fsosuke.montevideohub.ui.msg
 import com.fsosuke.montevideohub.ui.theme.MontedioYellow
 import com.fsosuke.montevideohub.ui.theme.Navy800
 import com.fsosuke.montevideohub.ui.theme.Navy900
@@ -30,10 +31,10 @@ fun UpdateDialog(state: UpdateUiState, installedBuild: Int, onInstall: () -> Uni
     AlertDialog(
         onDismissRequest = { if (!downloading) onDismiss() },
         containerColor = Navy800,
-        title = { Text("Update verfügbar", fontWeight = FontWeight.Black, color = MontedioYellow) },
+        title = { Text(msg("Update available", "Update verfügbar", "アップデートがあります"), fontWeight = FontWeight.Black, color = MontedioYellow) },
         text = {
             Column {
-                Text("${info.title}\nInstalliert: Build $installedBuild", color = Snow)
+                Text(info.title + "\n" + msg("Installed: build $installedBuild", "Installiert: Build $installedBuild", "現在: ビルド $installedBuild"), color = Snow)
                 if (info.sizeBytes > 0) {
                     Text(
                         String.format(Locale.GERMANY, "%.1f MB", info.sizeBytes / 1_048_576.0),
@@ -68,10 +69,10 @@ fun UpdateDialog(state: UpdateUiState, installedBuild: Int, onInstall: () -> Uni
                 onClick = onInstall,
                 enabled = !downloading,
                 colors = ButtonDefaults.buttonColors(containerColor = MontedioYellow, contentColor = Navy900),
-            ) { Text(if (downloading) "Lädt …" else "Installieren", fontWeight = FontWeight.Bold) }
+            ) { Text(if (downloading) msg("Downloading…", "Lädt …", "ダウンロード中…") else msg("Install", "Installieren", "インストール"), fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            if (!downloading) TextButton(onClick = onDismiss) { Text("Später", color = Snow) }
+            if (!downloading) TextButton(onClick = onDismiss) { Text(msg("Later", "Später", "あとで"), color = Snow) }
         },
     )
 }

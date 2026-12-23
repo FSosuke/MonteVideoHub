@@ -48,4 +48,24 @@ class SubscriptionImportTest {
         assertEquals(123456L, tracks[0].views)
         assertEquals(1681311600000L, tracks[0].uploadedAt)
     }
+
+    @Test
+    fun shortsViewCounts() {
+        val p = com.fsosuke.montevideohub.data.YouTubeShorts::parseViews
+        assertEquals(510L, p("510 回視聴"))
+        assertEquals(6_710_000L, p("671万回視聴 · 1 年前"))
+        assertEquals(12_000L, p("1.2万 回視聴"))
+        assertEquals(1_200_000L, p("1,2 Mio. Aufrufe"))
+        assertEquals(3_400L, p("3.4K views"))
+        assertEquals(1_234L, p("1.234 Aufrufe"))
+        assertEquals(-1L, p(""))
+    }
+
+    @Test
+    fun pagerKeepsLeftovers() = kotlinx.coroutines.runBlocking {
+        fun t(i: Int) = com.fsosuke.montevideohub.data.Track(Source.NICONICO, "sm$i", "", "", 1, null, 1)
+        val pager = com.fsosuke.montevideohub.data.TrackPager { page -> if (page <= 2) List(5) { t(page * 10 + it) } else emptyList() }
+        val got = buildList { while (!pager.exhausted) addAll(pager.take(3)) }
+        assertEquals(listOf(10, 11, 12, 13, 14, 20, 21, 22, 23, 24).map { "sm$it" }, got.map { it.id })
+    }
 }

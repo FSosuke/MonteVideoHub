@@ -57,18 +57,16 @@ fun DownloadsScreen(
     onDelete: (DownloadEntry) -> Unit,
     onRetry: (DownloadTask) -> Unit,
     onCancel: (DownloadTask) -> Unit,
-    embedded: Boolean = false,
 ) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    PageBar(label("保存した動画", "Downloads", "Downloads"))
     LazyColumn(
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = if (embedded) Modifier.fillMaxSize() else Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        if (!embedded) item { ScreenTitle("Downloads") }
         item {
             Surface(
                 onClick = onChangeFolder,
@@ -79,25 +77,28 @@ fun DownloadsScreen(
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Folder, null, tint = MontedioYellow)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Speicherort", style = MaterialTheme.typography.labelMedium, color = MontedioYellow)
+                        Text(msg("Saved to", "Speicherort", "保存先"), style = MaterialTheme.typography.labelMedium, color = MontedioYellow)
                         Text(DownloadsViewModel.folderLabel(folder), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text("Ändern", color = MontedioYellow, fontWeight = FontWeight.Bold)
+                    Text(msg("Change", "Ändern", "変更"), color = MontedioYellow, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         if (tasks.isNotEmpty()) {
-            item { SubTitle("Läuft") }
+            item { SubTitle(msg("In progress", "Läuft", "ダウンロード中")) }
             items(tasks, key = { it.id }) { task -> TaskRow(task, onRetry, onCancel) }
         }
 
-        item { SubTitle("Fertig") }
+        item { SubTitle(msg("Finished", "Fertig", "保存済み")) }
         if (entries.isEmpty()) {
             item {
                 Text(
-                    "Noch nichts heruntergeladen. Über das ⋮-Menü bei einem Titel oder im Player " +
-                        "„Herunterladen“ wählen.",
+                    msg(
+                        "Nothing downloaded yet. Use “Download” in the ⋮ menu or under a video.",
+                        "Noch nichts heruntergeladen. „Laden“ findest du im ⋮-Menü und unter jedem Video.",
+                        "まだありません。「⋮」メニューまたは動画の下の「保存」から保存できます。",
+                    ),
                     color = Snow.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -105,18 +106,7 @@ fun DownloadsScreen(
         }
         items(entries, key = { it.id }) { entry -> EntryRow(entry, onPlay, onDelete) }
     }
-}
-
-@Composable
-fun ScreenTitle(text: String) {
-    Text(
-        text,
-        fontSize = 28.sp,
-        fontWeight = FontWeight.Black,
-        fontStyle = FontStyle.Italic,
-        color = Snow,
-        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-    )
+    }
 }
 
 @Composable
@@ -147,9 +137,9 @@ private fun TaskRow(task: DownloadTask, onRetry: (DownloadTask) -> Unit, onCance
                     )
                 }
                 if (task.state == DownloadState.FAILED) {
-                    IconButton(onClick = { onRetry(task) }) { Icon(Icons.Rounded.Refresh, "Erneut versuchen") }
+                    IconButton(onClick = { onRetry(task) }) { Icon(Icons.Rounded.Refresh, msg("Try again", "Erneut versuchen", "再試行")) }
                 }
-                IconButton(onClick = { onCancel(task) }) { Icon(Icons.Rounded.Close, "Abbrechen") }
+                IconButton(onClick = { onCancel(task) }) { Icon(Icons.Rounded.Close, msg("Cancel", "Abbrechen", "キャンセル")) }
             }
             if (task.state != DownloadState.FAILED) {
                 LinearProgressIndicator(
@@ -194,7 +184,3 @@ private fun EntryRow(entry: DownloadEntry, onPlay: (DownloadEntry) -> Unit, onDe
     }
 }
 
-@Composable
-fun YellowTextButton(text: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(text, color = MontedioYellow, fontWeight = FontWeight.Bold) }
-}

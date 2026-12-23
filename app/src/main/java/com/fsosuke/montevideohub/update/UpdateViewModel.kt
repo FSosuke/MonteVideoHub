@@ -3,6 +3,7 @@ package com.fsosuke.montevideohub.update
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fsosuke.montevideohub.ui.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,11 +42,11 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val info = Updater.check()
                 _state.update { it.copy(available = info, showDialog = info != null) }
-                if (info == null && manual) _messages.emit("Du hast die neueste Version (Build $installedBuild)")
+                if (info == null && manual) _messages.emit(msg("You have the latest version (build $installedBuild)", "Du hast die neueste Version (Build $installedBuild)", "最新版です（ビルド $installedBuild）"))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (manual) _messages.emit("Update-Prüfung fehlgeschlagen: ${e.message}")
+                if (manual) _messages.emit(msg("Update check failed: ", "Update-Prüfung fehlgeschlagen: ", "確認できませんでした: ") + e.message)
             } finally {
                 _state.update { it.copy(checking = false) }
             }
@@ -60,7 +61,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.progress != null) return
         val context = getApplication<Application>()
         if (!Updater.canInstall(context)) {
-            _messages.tryEmit("Bitte „Unbekannte Apps installieren“ erlauben und erneut tippen")
+            _messages.tryEmit(msg("Allow installing unknown apps, then tap again", "Bitte „Unbekannte Apps installieren“ erlauben und erneut tippen", "「不明なアプリのインストール」を許可して、もう一度タップしてください"))
             Updater.openInstallPermissionSettings(context)
             return
         }
@@ -73,7 +74,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.emit("Update fehlgeschlagen: ${e.message}")
+                _messages.emit(msg("Update failed: ", "Update fehlgeschlagen: ", "アップデートに失敗: ") + e.message)
             } finally {
                 _state.update { it.copy(progress = null) }
             }

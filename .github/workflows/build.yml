@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    paths-ignore: ['.github/probe/**', '.github/workflows/probe.yml', '**.md']
+    paths-ignore: ['.github/probe/**', '.github/ui-tour/**', '.github/workflows/ui-tour.yml', '.github/workflows/probe.yml', '**.md']
   pull_request:
   workflow_dispatch:
 
@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    # [preview]-Commits laufen nur durch die UI-Tour (ui-tour.yml) und werden nicht veröffentlicht
+    if: ${{ !contains(github.event.head_commit.message, '[preview]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

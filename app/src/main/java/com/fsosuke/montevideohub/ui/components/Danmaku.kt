@@ -10,9 +10,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -62,26 +64,33 @@ fun DanmakuOverlay(
     positionMs: Long,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    speed: Float = 1f,
+    opacity: Float = 1f,
+    scale: Float = 1f,
+    ngWords: Set<String> = emptySet(),
+    lanes: Int = LANES,
 ) {
     if (comments.isEmpty()) return
-    val styled = remember(comments) { comments.mapIndexed { i, c -> style(c, i) } }
+    val styled = remember(comments, ngWords) {
+        comments.filter { c -> ngWords.none { c.body.contains(it, ignoreCase = true) } }.mapIndexed { i, c -> style(c, i) }
+    }
     val measurer = rememberTextMeasurer(cacheSize = 128)
     var now by remember { mutableLongStateOf(positionMs) }
 
-    LaunchedEffect(positionMs, isPlaying) {
+    LaunchedEffect(positionMs, isPlaying, speed) {
         now = positionMs
         if (!isPlaying) return@LaunchedEffect
         var start = -1L
         while (isActive) {
             withFrameNanos { t ->
                 if (start < 0) start = t
-                now = positionMs + (t - start) / 1_000_000
+                now = positionMs + ((t - start) / 1_000_000 * speed).toLong()
             }
         }
     }
 
-    Canvas(modifier.fillMaxSize()) {
-        val laneH = size.height / LANES
+    Canvas(modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = opacity }) {
+        val laneH = size.height / lanes
         val first = lowerBound(styled, now - SCROLL_MS)
         var drawn = 0
         var i = first
@@ -93,7 +102,7 @@ fun DanmakuOverlay(
             if (s.place != Place.SCROLL && age > FIXED_MS) continue
             val textStyle = TextStyle(
                 color = s.color,
-                fontSize = (laneH * 0.72f * s.scale).toSp(),
+                fontSize = (laneH * 0.72f * s.scale * scale).toSp(),
                 fontWeight = FontWeight.Bold,
                 shadow = Shadow(if (s.color == Color.Black) Color.White else Color.Black, Offset(1.5f, 1.5f), 3f),
             )
@@ -102,7 +111,7 @@ fun DanmakuOverlay(
             val (x, y) = when (s.place) {
                 Place.SCROLL -> {
                     val progress = age.toFloat() / SCROLL_MS
-                    (size.width - progress * (size.width + w)) to (s.index % LANES) * laneH
+                    (size.width - progress * (size.width + w)) to (s.index % lanes) * laneH
                 }
                 Place.TOP -> (size.width - w) / 2 to (s.index % 3) * laneH
                 Place.BOTTOM -> (size.width - w) / 2 to size.height - (1 + s.index % 3) * laneH
@@ -122,4 +131,19 @@ private fun lowerBound(list: List<Styled>, from: Long): Int {
         if (list[mid].c.vposMs < from) lo = mid + 1 else hi = mid
     }
     return lo
+}
+
+/** Kommentardichte über die Laufzeit (0..1) – für die „盛り上がり“-Kurve über der Zeitleiste. */
+fun commentDensity(comments: List<NicoComment>, durationMs: Long, buckets: Int = 80): FloatArray {
+    if (comments.size < 20 || durationMs <= 0) return FloatArray(0)
+    val raw = FloatArray(buckets)
+    comments.forEach { c ->
+        val i = (c.vposMs * buckets / durationMs).toInt()
+        if (i in 0 until buckets) raw[i] += 1f
+    }
+    val smooth = FloatArray(buckets) { i ->
+        (raw[maxOf(0, i - 1)] + raw[i] * 2 + raw[minOf(buckets - 1, i + 1)]) / 4
+    }
+    val max = smooth.max().takeIf { it > 0 } ?: return FloatArray(0)
+    return FloatArray(buckets) { smooth[it] / max }
 }

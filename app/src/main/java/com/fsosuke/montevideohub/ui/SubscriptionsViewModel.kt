@@ -61,7 +61,7 @@ class SubscriptionsViewModel(app: Application) : AndroidViewModel(app) {
     fun toggle(track: Track) {
         val ref = track.channelId
         if (ref == null) {
-            _messages.tryEmit("Kanal für diesen Titel unbekannt")
+            _messages.tryEmit(msg("Channel unknown for this video", "Kanal für dieses Video unbekannt", "この動画のチャンネルが不明です"))
             return
         }
         SubscriptionStore.items.value.firstOrNull { it.source == track.source && it.id == ref }?.let {
@@ -81,21 +81,21 @@ class SubscriptionsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.emit("Abonnieren fehlgeschlagen: ${e.message}")
+                _messages.emit(msg("Could not follow: ", "Abonnieren fehlgeschlagen: ", "フォローできません: ") + e.message)
             }
         }
     }
 
     fun subscribe(sub: Subscription) {
         SubscriptionStore.addAll(listOf(sub))
-        _messages.tryEmit("„${sub.name}“ abonniert")
+        _messages.tryEmit(msg("Following ${sub.name}", "„${sub.name}“ abonniert", "${sub.name} をフォローしました"))
         refresh()
     }
 
     fun unsubscribe(sub: Subscription) {
         SubscriptionStore.remove(sub)
         if (_selected.value == sub.key) _selected.value = null
-        _messages.tryEmit("Abo von „${sub.name}“ beendet")
+        _messages.tryEmit(msg("Unfollowed ${sub.name}", "Abo von „${sub.name}“ beendet", "${sub.name} のフォローを解除しました"))
         refresh()
     }
 
@@ -130,16 +130,16 @@ class SubscriptionsViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val subs = SubscriptionImport.parse(text)
                 if (subs.isEmpty()) {
-                    _messages.emit("Keine Abos in der Datei gefunden – bitte Abos.csv aus Google Takeout wählen")
+                    _messages.emit(msg("No subscriptions in this file – pick subscriptions.csv from Google Takeout", "Keine Abos in der Datei gefunden – bitte Abos.csv aus Google Takeout wählen", "登録チャンネルが見つかりません。Google Takeout の CSV を選んでください"))
                     return@launch
                 }
                 val added = SubscriptionStore.addAll(subs)
-                _messages.emit("$added neue Abos importiert (${subs.size} in der Datei)")
+                _messages.emit(msg("$added channels added (${subs.size} in the file)", "$added neue Abos importiert (${subs.size} in der Datei)", "${added}件を追加しました（ファイル内 ${subs.size}件）"))
                 FeedRepository.refresh()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.emit("Import fehlgeschlagen: ${e.message}")
+                _messages.emit(msg("Import failed: ", "Import fehlgeschlagen: ", "読み込めませんでした: ") + e.message)
             }
         }
     }

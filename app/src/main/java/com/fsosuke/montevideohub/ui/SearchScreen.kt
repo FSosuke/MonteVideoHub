@@ -1,189 +1,166 @@
 package com.fsosuke.montevideohub.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fsosuke.montevideohub.data.DownloadFormat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fsosuke.montevideohub.data.NicoSort
+import com.fsosuke.montevideohub.data.SearchHistory
 import com.fsosuke.montevideohub.data.SourceFilter
-import com.fsosuke.montevideohub.data.Track
-import com.fsosuke.montevideohub.ui.components.TrackRow
+import com.fsosuke.montevideohub.ui.components.Chip
+import com.fsosuke.montevideohub.ui.components.FeedCard
+import com.fsosuke.montevideohub.ui.components.ListStatus
+import com.fsosuke.montevideohub.ui.components.SectionHeader
+import com.fsosuke.montevideohub.ui.components.ShortsShelf
+import com.fsosuke.montevideohub.ui.components.TrackActions
+import com.fsosuke.montevideohub.ui.theme.Mist
 import com.fsosuke.montevideohub.ui.theme.MontedioYellow
-import com.fsosuke.montevideohub.ui.theme.Navy800
-import com.fsosuke.montevideohub.ui.theme.Navy900
+import com.fsosuke.montevideohub.ui.theme.Navy700
+import com.fsosuke.montevideohub.ui.theme.NotoSansJp
 import com.fsosuke.montevideohub.ui.theme.Snow
 
-@Composable
-fun SearchScreen(
-    state: SearchUiState,
-    resolving: Set<String>,
-    contentPadding: PaddingValues,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-    onFilter: (SourceFilter) -> Unit,
-    onMusicOnly: (Boolean) -> Unit,
-    onPlay: (Track) -> Unit,
-    onPlayNext: (Track) -> Unit,
-    onEnqueue: (Track) -> Unit,
-    onDownload: (Track, DownloadFormat) -> Unit,
-    onToggleSubscribe: (Track) -> Unit,
-    updateAvailable: Boolean,
-    checkingUpdate: Boolean,
-    onUpdateClick: () -> Unit,
-    onSettings: () -> Unit,
-    focusRequest: Int = 0,
-) {
-    val focus = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(focusRequest) { if (focusRequest > 0) runCatching { focusRequester.requestFocus() } }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(bottom = contentPadding.calculateBottomPadding())
-    ) {
-        Header(updateAvailable, checkingUpdate, onUpdateClick, onSettings)
+fun sortLabel(s: NicoSort) = when (s) {
+    NicoSort.HOT -> label("人気が高い順", "Popular", "Beliebt")
+    NicoSort.NEW -> label("新しい順", "Newest", "Neueste")
+    NicoSort.VIEWS -> label("再生数が多い順", "Most views", "Meiste Aufrufe")
+    NicoSort.COMMENTS -> label("コメントが多い順", "Most comments", "Meiste Kommentare")
+    NicoSort.LIKES -> label("いいね！が多い順", "Most likes", "Meiste Likes")
+    NicoSort.MYLISTS -> label("マイリストが多い順", "Most mylists", "Meiste Mylists")
+}
 
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Song, Künstler, Vocaloid …") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Leeren")
+@Composable
+fun SearchScreen(vm: SearchViewModel, actions: TrackActions, contentPadding: PaddingValues) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val results by vm.results.state.collectAsStateWithLifecycle()
+    val history by SearchHistory.items.collectAsStateWithLifecycle()
+    val ui = LocalUi.current
+    val focusManager = LocalFocusManager.current
+    val focus = remember { FocusRequester() }
+    var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
+    LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
+    LaunchedEffect(Unit) { if (!state.submitted) runCatching { focus.requestFocus() } }
+    fun go(q: String, tag: Boolean = false) {
+        focusManager.clearFocus()
+        vm.submit(q, tag)
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp).padding(end = 12.dp)) {
+            IconButton(onClick = ui.back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, msg("Back", "Zurück", "戻る"), tint = Snow) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).height(42.dp).background(Navy700, RoundedCornerShape(21.dp)).padding(start = 16.dp, end = 4.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (field.text.isEmpty()) Text(label("キーワード・タグで検索", "Search YouTube and niconico", "YouTube und niconico durchsuchen"), color = Mist, fontSize = 15.sp, maxLines = 1)
+                    BasicTextField(
+                        value = field,
+                        onValueChange = {
+                            val changed = it.text != field.text
+                            field = it
+                            if (changed) vm.onQuery(it.text)
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Snow, fontSize = 15.sp, fontFamily = NotoSansJp),
+                        cursorBrush = SolidColor(MontedioYellow),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { go(field.text) }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    )
+                }
+                if (field.text.isNotEmpty()) {
+                    IconButton(onClick = { vm.onQuery(""); focus.requestFocus() }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Close, msg("Clear", "Leeren", "クリア"), tint = Mist, modifier = Modifier.size(20.dp))
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
-                focus.clearFocus()
-                onSearch()
-            }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MontedioYellow,
-                unfocusedBorderColor = Snow.copy(alpha = 0.35f),
-                focusedContainerColor = Navy900.copy(alpha = 0.75f),
-                unfocusedContainerColor = Navy900.copy(alpha = 0.55f),
-                cursorColor = MontedioYellow,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .focusRequester(focusRequester),
-        )
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            SourceFilter.entries.forEach { filter ->
-                MonteChip(state.filter == filter, filter.label) { onFilter(filter) }
             }
-            Spacer(Modifier.width(4.dp))
-            MonteChip(state.musicOnly, "Nur Musik", leading = true) { onMusicOnly(!state.musicOnly) }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                state.loading -> CircularProgressIndicator(
-                    color = MontedioYellow,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-
-                state.results.isNotEmpty() -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    state.error?.let { item { ErrorNote(it) } }
-                    items(state.results, key = { it.key }) { track ->
-                        TrackRow(
-                            track = track,
-                            resolving = track.key in resolving,
-                            onPlay = { onPlay(track) },
-                            onPlayNext = { onPlayNext(track) },
-                            onEnqueue = { onEnqueue(track) },
-                            onDownload = { onDownload(track, it) },
-                            onToggleSubscribe = { onToggleSubscribe(track) },
-                        )
+        if (!state.submitted) {
+            LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)) {
+                if (state.query.isBlank()) {
+                    items(history, key = { "h_$it" }) { h ->
+                        SuggestionRow(Icons.Rounded.History, h, onClick = { go(h) }, trailing = Icons.Rounded.Close, trailingText = msg("Remove", "Entfernen", "削除"), onTrailing = { SearchHistory.remove(h) })
+                    }
+                } else {
+                    items(state.suggestions, key = { "s_$it" }) { s ->
+                        SuggestionRow(Icons.Rounded.Search, s, onClick = { go(s) }, trailing = Icons.Rounded.NorthWest, trailingText = msg("Use as text", "In die Suche übernehmen", "検索欄に入力"), onTrailing = { vm.onQuery("$s ") })
                     }
                 }
+            }
+            return@Column
+        }
 
-                state.searched -> Column(
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("Keine Treffer", style = MaterialTheme.typography.titleMedium)
-                    state.error?.let { ErrorNote(it) }
+        Filters(state, vm)
+        val list = rememberLazyListState()
+        LoadMoreEffect(list, results, onLoadMore = vm.results::loadMore)
+        LaunchedEffect(state.query, state.filter, state.sort, state.musicOnly) { list.scrollToItem(0) }
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)) {
+            results.items.forEachIndexed { i, t ->
+                if (i == 2 && state.shorts.isNotEmpty()) {
+                    item(key = "shorts_title") { SectionHeader(label("ショート", "Shorts", "Shorts"), Icons.Rounded.Bolt) }
+                    item(key = "shorts") { ShortsShelf(state.shorts, actions) }
                 }
-
-                else -> Text(
-                    "Suche gleichzeitig auf YouTube und niconico",
-                    textAlign = TextAlign.Center,
-                    color = Snow.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(32.dp),
+                item(key = t.key) { FeedCard(t, actions) }
+            }
+            if (results.items.isEmpty() || results.loading || results.error != null) item(key = "status") {
+                ListStatus(
+                    results.loading, results.error,
+                    if (results.ended) msg("No results for “${state.query}”", "Keine Treffer für „${state.query}“", "「${state.query}」に一致する動画はありません") else null,
+                    vm.results::loadMore,
                 )
             }
         }
@@ -191,67 +168,41 @@ fun SearchScreen(
 }
 
 @Composable
-fun Header(updateAvailable: Boolean, checking: Boolean, onUpdateClick: () -> Unit, onSettings: (() -> Unit)? = null) {
+private fun Filters(state: SearchUiState, vm: SearchViewModel) {
+    var sortMenu by remember { mutableStateOf(false) }
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-    Column(Modifier.weight(1f)) {
-        Text(
-            buildAnnotatedString {
-                append("Monte")
-                withStyle(SpanStyle(color = MontedioYellow)) { append("Video") }
-                append("Hub")
-            },
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
-            color = Snow,
-        )
-    }
-        IconButton(onClick = onUpdateClick) {
-            if (checking) {
-                CircularProgressIndicator(color = MontedioYellow, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            } else {
-                BadgedBox(badge = { if (updateAvailable) Badge(containerColor = MontedioYellow) }) {
-                    Icon(Icons.Rounded.SystemUpdate, contentDescription = "Nach Updates suchen")
+        SourceFilter.entries.forEach { f ->
+            Chip(
+                when (f) {
+                    SourceFilter.ALL -> label("すべて", "All", "Alle")
+                    SourceFilter.YOUTUBE -> "YouTube"
+                    SourceFilter.NICONICO -> "ニコニコ"
+                },
+                state.filter == f, { vm.setFilter(f) },
+            )
+        }
+        Chip(label("音楽のみ", "Music only", "Nur Musik"), state.musicOnly, { vm.setMusicOnly(!state.musicOnly) }, icon = Icons.Rounded.MusicNote)
+        if (state.filter == SourceFilter.NICONICO) {
+            Box {
+                Chip(sortLabel(state.sort), state.sort != NicoSort.HOT, { sortMenu = true }, icon = Icons.Rounded.SwapVert)
+                DropdownMenu(sortMenu, { sortMenu = false }) {
+                    NicoSort.entries.forEach { s ->
+                        DropdownMenuItem(text = { Text(sortLabel(s), color = if (s == state.sort) MontedioYellow else Snow) }, onClick = { sortMenu = false; vm.setSort(s) })
+                    }
                 }
             }
         }
-        if (onSettings != null) {
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Rounded.Settings, contentDescription = "設定")
-            }
-        }
     }
 }
 
 @Composable
-private fun MonteChip(selected: Boolean, label: String, leading: Boolean = false, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = if (leading) {
-            { Icon(Icons.Rounded.MusicNote, null, Modifier.height(18.dp)) }
-        } else null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = Navy800.copy(alpha = 0.6f),
-            labelColor = Snow,
-            iconColor = Snow,
-            selectedContainerColor = MontedioYellow,
-            selectedLabelColor = Navy900,
-            selectedLeadingIconColor = Navy900,
-        ),
-    )
-}
-
-@Composable
-private fun ErrorNote(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(vertical = 4.dp),
-    )
+private fun SuggestionRow(icon: ImageVector, text: String, onClick: () -> Unit, trailing: ImageVector, trailingText: String, onTrailing: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 18.dp, end = 4.dp)) {
+        Icon(icon, null, tint = Mist, modifier = Modifier.size(21.dp))
+        Text(text, color = Snow, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 13.dp))
+        IconButton(onClick = onTrailing) { Icon(trailing, trailingText, tint = Mist, modifier = Modifier.size(19.dp)) }
+    }
 }

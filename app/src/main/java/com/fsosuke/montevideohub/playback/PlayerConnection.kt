@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -53,8 +52,6 @@ data class PlayerUiState(
     val current: QueueEntry? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val positionMs: Long = 0,
-    val durationMs: Long = 0,
     val queue: List<QueueEntry> = emptyList(),
     val currentIndex: Int = -1,
     val shuffle: Boolean = false,
@@ -63,7 +60,15 @@ data class PlayerUiState(
     val videoMode: Boolean = true,
     /** Aktueller Titel hat eine Videospur. */
     val hasVideo: Boolean = false,
+    /** Breite/Höhe des Bildes, 0 = noch unbekannt */
+    val videoAspect: Float = 0f,
+    val speed: Float = 1f,
 )
+
+/** Getrennt vom übrigen Zustand, damit nicht jede halbe Sekunde alles neu gezeichnet wird. */
+data class PlayerProgress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0) {
+    val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
 
 /** Verbindet die UI per MediaController mit dem PlaybackService. */
 class PlayerConnection(context: Context, scope: CoroutineScope) {
@@ -83,14 +88,18 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
-    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val errors: SharedFlow<String> = _errors.asSharedFlow()
+    private val _progress = MutableStateFlow(PlayerProgress())
+    val progress: StateFlow<PlayerProgress> = _progress.asStateFlow()
+
+    private val _errors = MutableSharedFlow<PlaybackException?>(extraBufferCapacity = 4)
+    /** Wiedergabefehler; null = Player ließ sich nicht starten. */
+    val errors: SharedFlow<PlaybackException?> = _errors.asSharedFlow()
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
 
         override fun onPlayerError(error: PlaybackException) {
-            _errors.tryEmit("Wiedergabefehler: ${error.errorCodeName}")
+            _errors.tryEmit(error)
         }
     }
 
@@ -99,7 +108,7 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
             val c = try {
                 future.await()
             } catch (e: Exception) {
-                _errors.tryEmit("Player konnte nicht gestartet werden")
+                _errors.tryEmit(null)
                 return@launch
             }
             controller = c
@@ -107,11 +116,7 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
             c.addListener(listener)
             refresh()
             while (isActive) {
-                if (c.isPlaying) {
-                    _state.update {
-                        it.copy(positionMs = c.currentPosition, durationMs = c.safeDuration())
-                    }
-                }
+                if (c.isPlaying) updateProgress(c)
                 delay(500)
             }
         }
@@ -130,15 +135,20 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
             current = c.currentMediaItem?.toEntry(),
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
-            positionMs = c.currentPosition,
-            durationMs = c.safeDuration(),
             queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toEntry() },
             currentIndex = c.currentMediaItemIndex,
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
             videoMode = C.TRACK_TYPE_VIDEO !in c.trackSelectionParameters.disabledTrackTypes,
             hasVideo = c.currentTracks.containsType(C.TRACK_TYPE_VIDEO),
+            videoAspect = c.videoSize.let { v -> if (v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
+            speed = c.playbackParameters.speed,
         )
+        updateProgress(c)
+    }
+
+    private fun updateProgress(c: Player) {
+        _progress.value = PlayerProgress(c.currentPosition, c.safeDuration(), c.bufferedPosition)
     }
 
     fun release() {

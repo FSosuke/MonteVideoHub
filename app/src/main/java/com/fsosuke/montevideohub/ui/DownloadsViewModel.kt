@@ -52,7 +52,7 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
         val request = pending
         pending = null
         if (uri == null) {
-            if (request != null) _messages.tryEmit("Download abgebrochen – kein Ordner gewählt")
+            if (request != null) _messages.tryEmit(msg("Download cancelled – no folder chosen", "Download abgebrochen – kein Ordner gewählt", "フォルダーが選ばれなかったため中止しました"))
             return
         }
         val resolver = getApplication<Application>().contentResolver
@@ -64,12 +64,12 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
         }
         Settings.update { it.copy(downloadTreeUri = uri.toString()) }
         if (request != null) start(request.first, request.second, uri.toString())
-        else _messages.tryEmit("Download-Ordner: ${folderLabel(uri.toString())}")
+        else _messages.tryEmit(msg("Download folder: ", "Download-Ordner: ", "保存先: ") + folderLabel(uri.toString()))
     }
 
     private fun start(track: Track, format: DownloadFormat, tree: String) {
         DownloadManager.enqueue(getApplication(), track, format, tree)
-        _messages.tryEmit("Download gestartet: ${track.title}")
+        _messages.tryEmit(msg("Downloading: ", "Wird geladen: ", "ダウンロード中: ") + track.title)
     }
 
     fun retry(task: DownloadTask) = DownloadManager.retry(getApplication(), task.id)
@@ -89,11 +89,11 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** „primary:Music/Monte“ → „Interner Speicher/Music/Monte“ */
         fun folderLabel(uri: String?): String {
-            if (uri == null) return "Noch nicht gewählt"
+            if (uri == null) return msg("Not chosen yet", "Noch nicht gewählt", "未設定")
             val id = runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)) }.getOrNull() ?: return uri
             val volume = id.substringBefore(':')
             val path = id.substringAfter(':', "")
-            val root = if (volume == "primary") "Interner Speicher" else "SD-Karte ($volume)"
+            val root = if (volume == "primary") msg("Internal storage", "Interner Speicher", "内部ストレージ") else msg("SD card", "SD-Karte", "SDカード") + " ($volume)"
             return if (path.isBlank()) root else "$root/$path"
         }
     }

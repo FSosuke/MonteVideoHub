@@ -50,8 +50,8 @@ fun NicoLoginScreen(onSessionFound: () -> Unit, onClose: () -> Unit) {
             .navigationBarsPadding()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen", tint = Snow) }
-            Text("Bei niconico anmelden", color = MontedioYellow, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, msg("Close", "Schließen", "閉じる"), tint = Snow) }
+            Text(msg("Sign in to niconico", "Bei niconico anmelden", "ニコニコにログイン"), color = MontedioYellow, fontWeight = FontWeight.Bold)
         }
         if (loading) LinearProgressIndicator(color = MontedioYellow, modifier = Modifier.fillMaxWidth())
         AndroidView(

@@ -3,9 +3,13 @@ package com.fsosuke.montevideohub.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabExtractor
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -26,6 +30,66 @@ object YouTubeSource {
         val extractor = service.getSearchExtractor(query, listOf(filter), "")
         extractor.fetchPage()
         extractor.initialPage.items.toTracks()
+    }
+
+    /** Suche mit Folgeseiten für endloses Scrollen. */
+    fun searchPager(query: String, musicOnly: Boolean): TrackPager {
+        val filter = if (musicOnly) YoutubeSearchQueryHandlerFactory.MUSIC_SONGS else YoutubeSearchQueryHandlerFactory.VIDEOS
+        var extractor: SearchExtractor? = null
+        var nextPage: Page? = null
+        return TrackPager { page ->
+            withContext(Dispatchers.IO) {
+                val e = extractor
+                val result = if (e == null || page == 1) {
+                    service.getSearchExtractor(query, listOf(filter), "").also { it.fetchPage(); extractor = it }.initialPage
+                } else {
+                    val p = nextPage ?: return@withContext emptyList()
+                    e.getPage(p)
+                }
+                nextPage = result.nextPage
+                result.items.toTracks()
+            }
+        }
+    }
+
+    /** Kanalseite: Profil und Videos mit Folgeseiten. */
+    suspend fun channelProfile(ref: String): ChannelProfile = withContext(Dispatchers.IO) {
+        val url = if (ref.startsWith("UC")) "https://www.youtube.com/channel/$ref" else ref
+        val info = ChannelInfo.getInfo(service, url)
+        ChannelProfile(
+            Subscription(
+                source = Source.YOUTUBE,
+                id = channelIdFromUrl(info.url).takeIf { it.startsWith("UC") } ?: info.id.substringAfterLast('/'),
+                name = info.name,
+                avatar = info.avatars.maxByOrNull { it.height }?.url,
+            ),
+            followers = info.subscriberCount,
+            banner = info.banners.maxByOrNull { it.width }?.url,
+            description = info.description.orEmpty(),
+        )
+    }
+
+    fun channelPager(sub: Subscription): TrackPager {
+        var extractor: ChannelTabExtractor? = null
+        var nextPage: Page? = null
+        return TrackPager { page ->
+            withContext(Dispatchers.IO) {
+                val e = extractor
+                val result = if (e == null || page == 1) {
+                    val info = ChannelInfo.getInfo(service, "https://www.youtube.com/channel/${sub.id}")
+                    val tab = info.tabs.firstOrNull { ChannelTabs.VIDEOS in it.contentFilters }
+                        ?: return@withContext channelFeed(sub.id)
+                    service.getChannelTabExtractor(tab).also { it.fetchPage(); extractor = it }.initialPage
+                } else {
+                    val p = nextPage ?: return@withContext emptyList()
+                    e.getPage(p)
+                }
+                nextPage = result.nextPage
+                result.items.toTracks().map {
+                    it.copy(artist = it.artist.ifBlank { sub.name }, channelId = sub.id, channelAvatar = sub.avatar)
+                }
+            }
+        }
     }
 
     /**
@@ -121,6 +185,11 @@ object YouTubeSource {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, StreamInfo>>?) = size > 20
     }
 
+    /** Abgelaufene Stream-Links verwerfen (vor einem erneuten Versuch). */
+    fun invalidate(id: String) {
+        synchronized(infoCache) { infoCache.remove(id) }
+    }
+
     private fun info(id: String): StreamInfo {
         val now = System.currentTimeMillis()
         synchronized(infoCache) {
@@ -139,6 +208,10 @@ object YouTubeSource {
             likes = info.likeCount,
             uploadedAt = runCatching { info.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: -1,
             tags = info.tags.orEmpty().take(12),
+            description = info.description?.let { stripHtml(it.content.orEmpty()) }.orEmpty(),
+            durationSec = info.duration,
+            ownerId = info.uploaderUrl?.let(::channelIdFromUrl),
+            followers = info.uploaderSubscriberCount,
             ownerName = info.uploaderName,
             ownerAvatar = runCatching { info.uploaderAvatars.maxByOrNull { it.height }?.url }.getOrNull(),
             related = runCatching { info.relatedItems.toTracks() }.getOrDefault(emptyList()).filter { it.id != id },
@@ -161,6 +234,8 @@ object YouTubeSource {
                     durationSec = item.duration,
                     thumbnail = item.thumbnails.maxByOrNull { it.height }?.url,
                     views = item.viewCount,
+                    isShort = item.isShortFormContent,
+                    uploadedAt = runCatching { item.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: -1,
                     channelId = item.uploaderUrl?.let(::channelIdFromUrl),
                     channelAvatar = runCatching { item.uploaderAvatars.maxByOrNull { it.height }?.url }.getOrNull(),
                 )
@@ -170,13 +245,13 @@ object YouTubeSource {
      * Bester Audiostream + passender Videostream (max. 1080p, Display des Xperia 5 V).
      * Keine Werbung – wir spielen die Streams direkt ab. Im Audio-Modus wird das Video nicht geladen.
      */
-    suspend fun resolve(id: String): ResolvedStream = withContext(Dispatchers.IO) {
+    suspend fun resolve(id: String, maxHeight: Int = Settings.value.maxVideoHeight): ResolvedStream = withContext(Dispatchers.IO) {
         val info = info(id)
         val best = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .maxByOrNull { it.averageBitrate }
         val video = info.videoOnlyStreams
-            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height in 1..Settings.value.maxVideoHeight }
+            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && minOf(it.height, it.width.takeIf { w -> w > 0 } ?: it.height) in 1..maxHeight }
             .sortedWith(
                 compareByDescending<VideoStream> { it.height }
                     .thenBy { codecRank(it.codec) }

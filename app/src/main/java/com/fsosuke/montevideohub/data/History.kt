@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** „Zuletzt gespielt“ – lokal, max. 50 Einträge. */
+/** „Zuletzt gespielt“ – lokal, max. 200 Einträge. */
 object History {
-    private const val MAX = 50
+    private const val MAX = 200
     private lateinit var prefs: SharedPreferences
     private val _items = MutableStateFlow<List<Track>>(emptyList())
     val items: StateFlow<List<Track>> = _items.asStateFlow()
@@ -26,6 +26,11 @@ object History {
         val list = (listOf(track) + _items.value.filter { it.key != track.key }).take(MAX)
         _items.value = list
         prefs.edit().putString("tracks", JSONArray(list.map { it.toJson() }).toString()).apply()
+    }
+
+    fun remove(track: Track) {
+        _items.value = _items.value.filterNot { it.key == track.key }
+        prefs.edit().putString("tracks", JSONArray(_items.value.map { it.toJson() }).toString()).apply()
     }
 
     fun clear() {
@@ -47,6 +52,7 @@ fun Track.toJson(): JSONObject = JSONObject()
     .put("uploadedAt", uploadedAt)
     .put("comments", comments)
     .put("likes", likes)
+    .put("isShort", isShort)
 
 fun JSONObject.toTrack(): Track? = runCatching {
     Track(
@@ -62,5 +68,6 @@ fun JSONObject.toTrack(): Track? = runCatching {
         uploadedAt = optLong("uploadedAt", -1),
         comments = optLong("comments", -1),
         likes = optLong("likes", -1),
+        isShort = optBoolean("isShort"),
     )
 }.getOrNull()

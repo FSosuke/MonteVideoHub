@@ -41,10 +41,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fsosuke.montevideohub.data.Subscription
+import com.fsosuke.montevideohub.ui.components.ChannelAvatar
 import com.fsosuke.montevideohub.ui.theme.MontedioYellow
 import com.fsosuke.montevideohub.ui.theme.Navy900
 import com.fsosuke.montevideohub.ui.theme.Snow
-import java.util.Locale
 
 /** YouTube-Kanäle suchen und abonnieren. */
 @Composable
@@ -68,13 +68,13 @@ fun ChannelSearchScreen(
             .imePadding()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen", tint = Snow) }
-            Text("YouTube-Kanal hinzufügen", color = MontedioYellow, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, msg("Close", "Schließen", "閉じる"), tint = Snow) }
+            Text(msg("Add a YouTube channel", "YouTube-Kanal hinzufügen", "YouTubeチャンネルを追加"), color = MontedioYellow, fontWeight = FontWeight.Bold)
         }
         OutlinedTextField(
             value = state.query,
             onValueChange = onQuery,
-            placeholder = { Text("Kanalname, z. B. YOASOBI") },
+            placeholder = { Text(msg("Channel name", "Kanalname", "チャンネル名")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
@@ -92,7 +92,7 @@ fun ChannelSearchScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    state.error?.let { item { Text("Fehler: $it", color = MaterialTheme.colorScheme.error) } }
+                    state.error?.let { item { Text(msg("Error: ", "Fehler: ", "エラー: ") + it, color = MaterialTheme.colorScheme.error) } }
                     items(state.results, key = { it.key }) { sub ->
                         val subscribed = subscriptions.any { it.key == sub.key }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,12 +112,12 @@ fun ChannelSearchScreen(
                                 }
                             }
                             if (subscribed) {
-                                OutlinedButton(onClick = { onUnsubscribe(sub) }) { Text("Abonniert", color = Snow) }
+                                OutlinedButton(onClick = { onUnsubscribe(sub) }) { Text(label("フォロー中", "Following", "Abonniert"), color = Snow) }
                             } else {
                                 Button(
                                     onClick = { onSubscribe(sub) },
                                     colors = ButtonDefaults.buttonColors(containerColor = MontedioYellow, contentColor = Navy900),
-                                ) { Text("Abonnieren", fontWeight = FontWeight.Bold) }
+                                ) { Text(label("フォロー", "Follow", "Abonnieren"), fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -127,8 +127,5 @@ fun ChannelSearchScreen(
     }
 }
 
-private fun formatSubscribers(n: Long): String = when {
-    n >= 1_000_000 -> String.format(Locale.GERMANY, "%.1f Mio. Abonnenten", n / 1_000_000.0)
-    n >= 1_000 -> String.format(Locale.GERMANY, "%.1f Tsd. Abonnenten", n / 1_000.0)
-    else -> "$n Abonnenten"
-}
+private fun formatSubscribers(n: Long): String =
+    label("登録者 ${formatCount(n)}人", "${formatCount(n)} subscribers", "${formatCount(n)} Abonnenten")

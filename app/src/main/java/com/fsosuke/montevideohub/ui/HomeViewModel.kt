@@ -3,48 +3,52 @@ package com.fsosuke.montevideohub.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fsosuke.montevideohub.data.FeedRepository
+import com.fsosuke.montevideohub.data.HomeFeed
+import com.fsosuke.montevideohub.data.HomeTopic
 import com.fsosuke.montevideohub.data.NicoSource
+import com.fsosuke.montevideohub.data.ShortsFeed
+import com.fsosuke.montevideohub.data.ShortsTopic
 import com.fsosuke.montevideohub.data.Track
-import com.fsosuke.montevideohub.data.YouTubeSource
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class HomeSection(val tracks: List<Track> = emptyList(), val error: String? = null)
-
-data class HomeUiState(
-    val loading: Boolean = false,
-    val music: HomeSection = HomeSection(),
-    val youtube: HomeSection = HomeSection(),
-    val all: HomeSection = HomeSection(),
-)
-
 class HomeViewModel : ViewModel() {
-    private val _state = MutableStateFlow(HomeUiState())
-    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+    val feed = PagedList(viewModelScope)
+
+    private val _topic = MutableStateFlow(HomeTopic.ALL)
+    val topic: StateFlow<HomeTopic> = _topic.asStateFlow()
+
+    private val _shorts = MutableStateFlow<List<Track>>(emptyList())
+    val shorts: StateFlow<List<Track>> = _shorts.asStateFlow()
+
+    private val _ranking = MutableStateFlow<List<Track>>(emptyList())
+    val ranking: StateFlow<List<Track>> = _ranking.asStateFlow()
 
     init {
-        refresh()
+        load(keep = false)
     }
 
-    fun refresh() {
-        if (_state.value.loading) return
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
-            launch { FeedRepository.refresh() }
-            val music = async { section { NicoSource.ranking("music_sound") } }
-            val youtube = async { section { YouTubeSource.home().second } }
-            val all = async { section { NicoSource.ranking("all") } }
-            _state.update { HomeUiState(false, music.await(), youtube.await(), all.await()) }
+    fun select(topic: HomeTopic) {
+        if (_topic.value == topic) return
+        _topic.value = topic
+        load(keep = false)
+    }
+
+    fun refresh() = load(keep = true)
+
+    private fun load(keep: Boolean) {
+        val topic = _topic.value
+        var engine: HomeFeed? = null
+        feed.start(keep) {
+            // Abos zuerst aktualisieren, sie kommen im Feed ganz oben
+            if (engine == null && (keep || FeedRepository.isStale)) runCatching { FeedRepository.refresh() }
+            (engine ?: HomeFeed(topic).also { engine = it }).next()
+        }
+        if (topic == HomeTopic.ALL) {
+            viewModelScope.launch { runCatching { ShortsFeed(ShortsTopic.FOR_YOU).next() }.onSuccess { _shorts.value = it.take(14) } }
+            viewModelScope.launch { runCatching { NicoSource.ranking("music_sound") }.onSuccess { _ranking.value = it.take(15) } }
         }
     }
-
-    private suspend fun section(load: suspend () -> List<Track>): HomeSection =
-        runCatching { load() }.fold(
-            { HomeSection(it.distinctBy { t -> t.key }) },
-            { HomeSection(error = it.message ?: it.javaClass.simpleName) },
-        )
 }
