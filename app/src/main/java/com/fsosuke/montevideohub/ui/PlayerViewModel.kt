@@ -448,7 +448,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadFailed(track: Track, e: Exception) =
         msg("Could not load “${track.title}”: ", "„${track.title}“ konnte nicht geladen werden: ", "「${track.title}」を読み込めません: ") + reason(e)
 
-    private fun reason(e: Exception) = e.message ?: e.javaClass.simpleName
+    private fun reason(e: Exception) =
+        if (e is org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException) msg(
+            "YouTube is blocking this network right now. Try again later or switch between Wi-Fi and mobile data",
+            "YouTube sperrt dieses Netz gerade. Später erneut versuchen oder zwischen WLAN und Mobilfunk wechseln",
+            "YouTubeがこのネットワークを一時的に制限しています。時間をおくか、Wi-Fiとモバイル通信を切り替えてください",
+        ) else e.message ?: e.javaClass.simpleName
 
     override fun onCleared() = connection.release()
 }

@@ -76,10 +76,12 @@ def nav(i, wait=3.0):
 
 
 sh(f"wm size {W}x{H}; wm density 420; settings put system screen_off_timeout 1800000")
+# „Pixel Launcher reagiert nicht“ & Co. würden sonst alles verdecken
+sh("settings put global hide_error_dialogs 1")
 sh("cmd overlay enable-exclusive com.android.internal.systemui.navbar.gestural")
 adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk")
 adb("logcat", "-c")
-time.sleep(3)
+time.sleep(15)
 say(sh(f"am start -W -n {PKG}/.MainActivity"))
 NAV_Y = H - 63 - 74
 
