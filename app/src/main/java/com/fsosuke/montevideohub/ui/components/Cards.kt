@@ -219,6 +219,7 @@ fun TrackRow(
     actions: TrackActions,
     modifier: Modifier = Modifier,
     rank: Int? = null,
+    showSource: Boolean = rank == null,
     onClick: () -> Unit = { actions.play(track) },
 ) {
     Row(
@@ -238,7 +239,7 @@ fun TrackRow(
         }
         Thumb(
             track, Modifier.width(148.dp).aspectRatio(16f / 9f),
-            showSource = rank == null, resolving = track.key in LocalResolving.current,
+            showSource = showSource, resolving = track.key in LocalResolving.current,
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(

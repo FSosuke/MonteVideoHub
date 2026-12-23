@@ -2,6 +2,7 @@ package com.fsosuke.montevideohub.ui
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -246,14 +247,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         autoAdded.clear()
         _upNext.value = list.drop(1)
-        play(list.first())
+        _opening.value = list.first()
+        pause()
+        start(list.first(), skipBroken = true)
     }
 
-    private fun start(track: Track) {
+    /** [skipBroken]: lässt sich der Titel nicht laden, geht es mit dem nächsten Vorgemerkten weiter. */
+    private fun start(track: Track, skipBroken: Boolean = false) {
         known[track.key] = track
         playJob?.cancel()
         playJob = viewModelScope.launch {
-            withResolving(track) { stream ->
+            val ok = withResolving(track) { stream ->
                 val c = connection.await()
                 dropAutoAdded(c)
                 val index = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
@@ -261,7 +265,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 c.seekToDefaultPosition(index)
                 c.start()
             }
-            if (_opening.value?.key == track.key) _opening.value = null
+            val next = _upNext.value.firstOrNull()
+            if (!ok && skipBroken && next != null) {
+                _upNext.update { it.drop(1) }
+                _opening.value = next
+                start(next, skipBroken = true)
+            } else if (_opening.value?.key == track.key) _opening.value = null
         }
     }
 
@@ -419,15 +428,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         play()
     }
 
-    private suspend fun withResolving(track: Track, action: suspend (com.fsosuke.montevideohub.data.ResolvedStream) -> Unit) {
+    private suspend fun withResolving(track: Track, action: suspend (com.fsosuke.montevideohub.data.ResolvedStream) -> Unit): Boolean {
         _resolving.update { it + track.key }
         try {
             retried -= track.key
             action(SearchRepository.resolve(track))
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w("MonteVideoHub", "Laden fehlgeschlagen: ${track.key}", e)
             _messages.emit(loadFailed(track, e))
+            return false
         } finally {
             _resolving.update { it - track.key }
         }

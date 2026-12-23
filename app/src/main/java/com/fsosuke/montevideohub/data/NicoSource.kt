@@ -1,5 +1,6 @@
 package com.fsosuke.montevideohub.data
 
+import com.fsosuke.montevideohub.ui.msg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -227,17 +228,17 @@ object NicoSource {
         val api = watchData(id, trackId)
 
         val domand = api.optJSONObject("media")?.optJSONObject("domand")
-            ?: throw IOException("Video nur mit niconico-Login bzw. Premium abspielbar")
+            ?: throw IOException(loginNeeded())
 
         val audio = domand.optJSONArray("audios").objects()
             .filter { it.optBoolean("isAvailable") }
             .maxByOrNull { it.optInt("bitRate") }
-            ?: throw IOException("Keine Audiospur verfügbar")
+            ?: throw IOException(msg("no audio available", "kein Ton verfügbar", "音声がありません"))
         // Alle verfügbaren Videoqualitäten anfordern – der Player wählt passend zur Verbindung.
         // Im Audio-Modus ist die Videospur deaktiviert und wird gar nicht geladen.
         val videos = domand.optJSONArray("videos").objects()
             .filter { it.optBoolean("isAvailable") }
-            .ifEmpty { throw IOException("Keine Videospur verfügbar") }
+            .ifEmpty { throw IOException(msg("no video available", "kein Bild verfügbar", "映像がありません")) }
 
         val accessKey = domand.getString("accessRightKey")
         val actionTrackId = api.optJSONObject("client")?.optString("watchTrackId")
@@ -290,8 +291,20 @@ object NicoSource {
         if (NicoAccount.isLoggedIn) {
             runCatching { return load("v3") }
         }
-        return load("v3_guest")
+        return try {
+            load("v3_guest")
+        } catch (e: ApiException) {
+            throw when {
+                e.reason == "DOMESTIC_VIDEO" -> IOException(msg("niconico only shows this video in Japan", "niconico zeigt dieses Video nur in Japan", "日本国内でのみ視聴できる動画です"), e)
+                e.reason.contains("PREMIUM") || e.reason.contains("LOGIN") || e.reason.contains("MEMBER") || e.reason.contains("PPV") -> IOException(loginNeeded(), e)
+                e.reason.contains("DELETED") || e.reason.contains("HIDDEN") || e.code == "NOT_FOUND" -> IOException(msg("this video was removed", "dieses Video wurde entfernt", "この動画は削除されました"), e)
+                else -> e
+            }
+        }
     }
+
+    private fun loginNeeded() =
+        msg("needs a niconico account or premium", "nur mit niconico-Konto bzw. Premium", "ログインまたはプレミアム会員が必要です")
 
     private fun randomTrackId(): String {
         val chars = ('a'..'z') + ('A'..'Z') + ('0'..'9')

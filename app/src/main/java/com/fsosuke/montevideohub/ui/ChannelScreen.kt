@@ -143,7 +143,7 @@ fun ChannelScreen(channel: Subscription, actions: TrackActions, contentPadding: 
                 item(key = "shorts") { ShortsShelf(shorts, actions) }
             }
             item(key = "videos_title") { SectionHeader(label("投稿動画", "Videos", "Videos")) }
-            items(state.items, key = { it.key }) { TrackRow(it, actions) }
+            items(state.items, key = { it.key }) { TrackRow(it, actions, showSource = false) }
             if (state.items.isEmpty() || state.loading || state.error != null) item(key = "status") {
                 ListStatus(
                     loading = state.loading || (state.items.isEmpty() && !state.ended && state.error == null), error = state.error,

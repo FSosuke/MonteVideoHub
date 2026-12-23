@@ -1,6 +1,7 @@
 package com.fsosuke.montevideohub.ui.shorts
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -255,6 +256,7 @@ private fun ShortPage(
                     if (track.source == Source.YOUTUBE) YouTubeSource.invalidate(track.id)
                     attempt = 1
                 } else error = e.errorCodeName
+                Log.w("MonteVideoHub", "Short: ${track.key}", e)
             }
         }
         player.addListener(listener)
@@ -272,6 +274,7 @@ private fun ShortPage(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w("MonteVideoHub", "Short: ${track.key}", e)
             error = e.message ?: e.javaClass.simpleName
         }
     }

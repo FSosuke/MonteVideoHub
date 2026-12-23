@@ -265,9 +265,9 @@ private fun sleepLeft(sleep: SleepTimer?): String =
 @Composable
 fun CommentStyleOptions(settings: AppSettings) {
     Column {
-        Text(label("コメントの濃さ", "Comment opacity", "Kommentar-Deckkraft") + "  ${(settings.commentOpacity * 100).toInt()} %", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Snow)
+        Text(msg("Comment opacity", "Kommentar-Deckkraft", "コメントの濃さ") + "  ${(settings.commentOpacity * 100).toInt()} %", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Snow)
         YellowSlider(settings.commentOpacity, 0.2f..1f) { v -> Settings.update { it.copy(commentOpacity = v) } }
-        Text(label("コメントの大きさ", "Comment size", "Kommentar-Größe") + "  ${(settings.commentScale * 100).toInt()} %", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Snow)
+        Text(msg("Comment size", "Kommentar-Größe", "コメントの大きさ") + "  ${(settings.commentScale * 100).toInt()} %", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Snow)
         YellowSlider(settings.commentScale, 0.6f..1.5f) { v -> Settings.update { it.copy(commentScale = v) } }
     }
 }

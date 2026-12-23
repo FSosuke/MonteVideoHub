@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -71,6 +72,7 @@ import com.fsosuke.montevideohub.ui.theme.MontedioYellow
 import com.fsosuke.montevideohub.ui.theme.Navy700
 import com.fsosuke.montevideohub.ui.theme.NotoSansJp
 import com.fsosuke.montevideohub.ui.theme.Snow
+import kotlinx.coroutines.delay
 
 fun sortLabel(s: NicoSort) = when (s) {
     NicoSort.HOT -> label("人気が高い順", "Popular", "Beliebt")
@@ -88,12 +90,22 @@ fun SearchScreen(vm: SearchViewModel, actions: TrackActions, contentPadding: Pad
     val history by SearchHistory.items.collectAsStateWithLifecycle()
     val ui = LocalUi.current
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
     LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
     LaunchedEffect(Unit) { if (!state.submitted) runCatching { focus.requestFocus() } }
+    // Fokus erst nach dem Loslassen der Eingabetaste abgeben: sonst landet er mit einer echten
+    // Tastatur auf „Zurück“ und derselbe Tastendruck schließt die Suche wieder.
+    LaunchedEffect(state.submitted) {
+        if (state.submitted) {
+            keyboard?.hide()
+            delay(250)
+            focusManager.clearFocus()
+        }
+    }
     fun go(q: String, tag: Boolean = false) {
-        focusManager.clearFocus()
+        keyboard?.hide()
         vm.submit(q, tag)
     }
 

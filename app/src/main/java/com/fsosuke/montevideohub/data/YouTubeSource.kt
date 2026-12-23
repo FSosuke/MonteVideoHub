@@ -99,18 +99,19 @@ object YouTubeSource {
     suspend fun home(): Pair<String, List<Track>> = withContext(Dispatchers.IO) {
         val kiosks = service.kioskList
         val ids = kiosks.availableKiosks.toList()
-        // Musik-Kiosk zuerst, dann die allgemeinen Trends – YouTube liefert die Listen manchmal leer.
-        val order = (ids.filter { it.contains("music", ignoreCase = true) } + kiosks.defaultKioskId).distinct()
+        // Nur Musik-Trends: die allgemeinen Listen sind Gaming, Podcasts oder Livestreams
+        val order = ids.filter { it.contains("music", ignoreCase = true) }
         for (id in order) {
             val result = runCatching {
                 val extractor = kiosks.getExtractorById(id, null)
                 extractor.fetchPage()
                 val name = runCatching { extractor.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Trends"
-                name to extractor.initialPage.items.toTracks()
+                // Livestreams (Dauer unbekannt) würden den Feed mit Dauersendungen füllen
+                name to extractor.initialPage.items.toTracks().filter { it.durationSec > 0 }
             }.getOrNull()
             if (result != null && result.second.isNotEmpty()) return@withContext result
         }
-        // Letzter Ausweg: aktuelle Songs über die YouTube-Music-Suche
+        // YouTube liefert die Musik-Trends oft leer: dann aktuelle Songs über die YouTube-Music-Suche
         val query = if (Settings.value.region == Region.JP) "J-POP 最新曲" else "Top Hits"
         "YouTube Music" to search(query, musicOnly = true)
     }

@@ -103,12 +103,18 @@ object Http {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val code = runCatching { JSONObject(body).optJSONObject("meta")?.optString("errorCode") }
-                    .getOrNull()?.takeIf { it.isNotBlank() }
-                throw IOException(
-                    "HTTP ${response.code} von ${request.url.host}" + (code?.let { " ($it)" } ?: "")
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                throw ApiException(
+                    status = response.code,
+                    code = json?.optJSONObject("meta")?.optString("errorCode").orEmpty(),
+                    reason = json?.optJSONObject("data")?.optString("reasonCode").orEmpty(),
+                    host = request.url.host,
                 )
             }
             JSONObject(body)
         }
 }
+
+/** Fehlerantwort einer JSON-Schnittstelle; [reason] nennt bei niconico den Grund (z. B. DOMESTIC_VIDEO). */
+class ApiException(val status: Int, val code: String, val reason: String, host: String) :
+    IOException("HTTP $status · $host" + if (code.isNotEmpty()) " ($code)" else "")

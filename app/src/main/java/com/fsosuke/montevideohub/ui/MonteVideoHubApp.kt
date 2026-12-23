@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -151,11 +152,13 @@ fun MonteVideoHubApp(
     LaunchedEffect(Unit) {
         merge(playerVm.messages, updateVm.messages, downloadsVm.messages, subsVm.messages).collect { message ->
             snackbar.currentSnackbarData?.dismiss()
-            launch { snackbar.showSnackbar(message) }
+            launch { snackbar.showSnackbar(message, duration = if (message.length > 45) SnackbarDuration.Long else SnackbarDuration.Short) }
         }
     }
 
     val hasPlayer = player.current != null || opening != null
+    // Nichts mehr zu zeigen (geschlossen oder Laden fehlgeschlagen): sonst bliebe das leere Blatt „offen“
+    LaunchedEffect(hasPlayer) { if (!hasPlayer) sheet.collapse() }
     val showsVideo = hasPlayer && player.videoMode && player.hasVideo
     LaunchedEffect(showsVideo, player.isPlaying, player.videoAspect, settings.pip) {
         onPipReady(settings.pip && showsVideo && player.isPlaying, player.videoAspect)

@@ -126,7 +126,10 @@ def ranking_player():
     shot("ranking")
     tap_text("#歌ってみた", wait=5)
     shot("ranking-tag")
-    tap(500, 900, 12)
+    # Platz 2 kann nur in Japan laufen: Fehler zeigen, danach Platz 1
+    tap(500, 900, 5)
+    shot("gesperrtes-video-oder-player")
+    tap(500, 690, 12)
     shot("player-nico")
     media("nico")
     tap(540, 420, 0.4)
@@ -173,7 +176,7 @@ def shorts():
         shot(f"shorts-{i + 2}")
     tap(540, 1200, 1.5)
     shot("shorts-pause")
-    tap(640, 230, 10)
+    tap(620, 142, 14)
     shot("shorts-thema")
 
 
@@ -186,6 +189,9 @@ def search():
     sh("input keyevent 66")
     time.sleep(7)
     shot("suche-ergebnis")
+    swipe(540, 1900, 540, 900, wait=2)
+    shot("suche-weiter")
+    swipe(540, 900, 540, 2100, wait=2)
     if tap_text("More", "その他", "Mehr", exact=False, wait=2):
         shot("menue")
         if tap_text("マイリストに追加", wait=2):

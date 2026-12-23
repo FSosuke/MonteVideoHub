@@ -86,6 +86,16 @@ class LiveFeedsTest {
     }
 
     @Test
+    fun trendsAndBlockedVideos(): Unit = runBlocking {
+        println("Kioske: ${org.schabi.newpipe.extractor.ServiceList.YouTube.kioskList.availableKiosks}")
+        val (name, tracks) = YouTubeSource.home()
+        show("Trends „$name“", tracks)
+        assertTrue(tracks.isNotEmpty() && tracks.all { it.durationSec > 0 })
+        val e = runCatching { NicoSource.resolve("so47198243") }.exceptionOrNull()
+        println("Nur in Japan: ${e?.message}")
+    }
+
+    @Test
     fun channels(): Unit = runBlocking {
         val p = YouTubeSource.channelProfile("UCvpredjG93ifbCP1Y77JyFA")
         println("Kanal: ${p.subscription.name} ${p.followers} banner=${p.banner != null} ${p.description.take(40)}")
