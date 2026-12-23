@@ -156,6 +156,7 @@ fun ShortsScreen(
                 val track = state.items.getOrNull(page) ?: return@VerticalPager
                 ShortPage(
                     track = track,
+                    current = page == pager.settledPage,
                     active = page == pager.settledPage && visible && foreground,
                     info = details[track.key],
                     settings = settings,
@@ -219,6 +220,9 @@ private fun shortsPlayer(context: Context): ExoPlayer =
 @Composable
 private fun ShortPage(
     track: Track,
+    /** diese Seite ist gerade zu sehen */
+    current: Boolean,
+    /** … und nichts liegt darüber, darf also spielen */
     active: Boolean,
     info: VideoDetails?,
     settings: AppSettings,
@@ -237,7 +241,6 @@ private fun ShortPage(
     var paused by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(0f) }
     var position by remember { mutableLongStateOf(0L) }
-    var comments by remember { mutableStateOf(false) }
     val favorites by Favorites.items.collectAsStateWithLifecycle()
     val liked = favorites.any { it.key == track.key }
 
@@ -274,12 +277,15 @@ private fun ShortPage(
     }
 
     LaunchedEffect(active, paused) { player.playWhenReady = active && !paused }
-    LaunchedEffect(active) {
-        if (!active) {
+    LaunchedEffect(current) {
+        // Nur beim Wegwischen zurückspulen, nicht wenn bloß ein Menü darüber aufgeht
+        if (!current) {
             paused = false
             if (player.currentPosition > 0) player.seekTo(0)
-            return@LaunchedEffect
         }
+    }
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         launch { loadDetails() }
         launch {
             delay(4000) // wirklich angesehen, nicht nur vorbeigewischt
