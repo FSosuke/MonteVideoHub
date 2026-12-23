@@ -233,7 +233,9 @@ object YouTubeSource {
                     title = item.name.orEmpty(),
                     artist = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
                     durationSec = item.duration,
-                    thumbnail = item.thumbnails.maxByOrNull { it.height }?.url,
+                    // YouTube Music liefert nur winzige Bilder (120 px); hqdefault gibt es für jedes Video
+                    thumbnail = item.thumbnails.maxByOrNull { it.height }?.takeIf { it.height >= 180 }?.url
+                        ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
                     views = item.viewCount,
                     isShort = item.isShortFormContent,
                     uploadedAt = runCatching { item.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: -1,
