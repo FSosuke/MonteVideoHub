@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.fsosuke.montevideohub.data.Source
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -81,6 +82,12 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
 
     private var controller: MediaController? = null
 
+    /**
+     * Fertige Verbindung für alle, die darauf warten. Nie direkt auf [future] warten: Wird ein
+     * wartender Job abgebrochen, bricht das die Verbindung selbst ab und nichts spielt mehr.
+     */
+    private val ready = CompletableDeferred<MediaController>()
+
     private val _player = MutableStateFlow<Player?>(null)
     /** Für die Videoanzeige (PlayerView). */
     val player: StateFlow<Player?> = _player.asStateFlow()
@@ -108,6 +115,7 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
             val c = try {
                 future.await()
             } catch (e: Exception) {
+                ready.completeExceptionally(IllegalStateException("Player: ${e.message ?: e.javaClass.simpleName}", e))
                 _errors.tryEmit(null)
                 return@launch
             }
@@ -115,6 +123,7 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
             _player.value = c
             c.addListener(listener)
             refresh()
+            ready.complete(c)
             while (isActive) {
                 if (c.isPlaying) updateProgress(c)
                 delay(500)
@@ -122,7 +131,7 @@ class PlayerConnection(context: Context, scope: CoroutineScope) {
         }
     }
 
-    suspend fun await(): MediaController = future.await()
+    suspend fun await(): MediaController = ready.await()
 
     fun use(block: (MediaController) -> Unit) {
         controller?.let(block)

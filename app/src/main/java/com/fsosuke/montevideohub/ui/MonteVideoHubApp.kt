@@ -290,7 +290,18 @@ fun MonteVideoHubApp(
                             )
                         }
                     }
+                }
 
+                if (miniVisible) {
+                    PlayerSheet(
+                        sheet = sheet, state = player, player = exoPlayer, details = details, opening = opening, vm = playerVm,
+                        settings = settings, bottomBar = bottomBar, pip = pip, actions = actions,
+                        onTag = { open(Route.Search(it, tag = true)) },
+                    )
+                }
+
+                // Über dem Mini-Player gezeichnet, gleitet beim Aufziehen nach unten weg
+                if (!pip) {
                     NavBar(
                         selected = tab,
                         systemBar = systemBar,
@@ -304,14 +315,6 @@ fun MonteVideoHubApp(
                         modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
                             translationY = if (miniVisible) sheet.position.value * size.height else 0f
                         },
-                    )
-                }
-
-                if (miniVisible) {
-                    PlayerSheet(
-                        sheet = sheet, state = player, player = exoPlayer, details = details, opening = opening, vm = playerVm,
-                        settings = settings, bottomBar = bottomBar, pip = pip, actions = actions,
-                        onTag = { open(Route.Search(it, tag = true)) },
                     )
                 }
 

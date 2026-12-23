@@ -104,8 +104,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Einstellungen live auf den Player anwenden
         viewModelScope.launch {
+            val c = runCatching { connection.await() }.getOrNull() ?: return@launch
             Settings.state.map { it.videoMode to it.maxVideoHeight }.distinctUntilChanged().collect { (video, height) ->
-                val c = connection.await()
                 c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !video)
                     .setMaxVideoSize(Int.MAX_VALUE, height)
@@ -151,7 +151,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun ensureNext() {
         nextJob?.cancel()
         nextJob = viewModelScope.launch {
-            val c = connection.await()
+            val c = runCatching { connection.await() }.getOrNull() ?: return@launch
             while (true) {
                 if (c.mediaItemCount == 0 || c.currentMediaItemIndex < c.mediaItemCount - 1) return@launch
                 val queued = _upNext.value.firstOrNull()
@@ -203,7 +203,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Abgelaufener oder defekter Link: einmal frisch auflösen und an derselben Stelle weiterspielen. */
     private suspend fun retryCurrent(code: String) {
-        val c = connection.await()
+        val c = runCatching { connection.await() }.getOrNull() ?: return
         val index = c.currentMediaItemIndex
         val track = state.value.current?.toTrack()?.let { known[it.key] ?: it }
         if (track != null && retried.add(track.key)) {
@@ -300,7 +300,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Heruntergeladene Datei abspielen (offline). */
     fun playLocal(entry: DownloadEntry) {
         viewModelScope.launch {
-            val c = connection.await()
+            val c = runCatching { connection.await() }.getOrNull() ?: return@launch
             val uri = Uri.parse(entry.uri)
             val item = MediaItem.Builder()
                 .setMediaId("LOCAL:${entry.id}")

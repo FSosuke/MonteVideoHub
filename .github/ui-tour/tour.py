@@ -83,46 +83,67 @@ time.sleep(3)
 say(sh(f"am start -W -n {PKG}/.MainActivity"))
 NAV_Y = H - 63 - 74
 
-try:
-    time.sleep(9)
+
+
+def restart():
+    """Jeder Abschnitt beginnt frisch, damit ein Hänger nicht die übrigen verdeckt."""
+    sh(f"am force-stop {PKG}")
+    sh(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(8)
+
+
+def media(name):
+    """Was meldet die Wiedergabe ans System? (PLAYING/BUFFERING + Position)"""
+    d = sh("dumpsys media_session")
+    m = re.search(PKG + r"[\s\S]*?state=PlaybackState \{state=(\w+)[^,]*, position=(\d+)", d)
+    say(f"   Wiedergabe [{name}]:", f"{m.group(1)} bei {m.group(2)} ms" if m else "keine Sitzung")
+
+
+def back(wait=1.5):
+    sh("input keyevent 4")
+    time.sleep(wait)
+
+
+TOP = 150  # Kopfzeile: Suche bei x=882, Zahnrad bei x=1008
+
+
+def home():
+    restart()
     shot("home")
-    swipe(540, 1900, 540, 700)
-    time.sleep(2)
-    shot("home-shorts-shelf")
-    swipe(540, 1900, 540, 500)
-    swipe(540, 1900, 540, 500)
-    time.sleep(2)
+    swipe(540, 1900, 540, 700, wait=3)
+    shot("home-shorts-regal")
+    swipe(540, 1900, 540, 300, wait=3)
     shot("home-weiter")
     for _ in range(6):
         swipe(540, 2000, 540, 300, 120, 0.8)
     time.sleep(4)
     shot("home-endlos")
 
+
+def ranking_player():
+    restart()
     nav(2, 5)
     shot("ranking")
-    tap_text("歌ってみた", "#歌ってみた", wait=4)
+    tap_text("#歌ってみた", wait=5)
     shot("ranking-tag")
-    # ersten Rang öffnen -> niconico-Video
-    tap(400, 1000, 9)
+    tap(500, 900, 12)
     shot("player-nico")
-    tap(540, 420, 0.6)
-    shot("player-controls")
+    media("nico")
+    tap(540, 420, 0.4)
+    shot("player-bedienung")
     time.sleep(4)
     swipe(540, 1900, 540, 900)
-    shot("player-body-weiter")
+    shot("player-weiter-unten")
     swipe(540, 900, 540, 1900)
-    # Doppeltipp = 10 s vor
     sh("input tap 900 420; input tap 900 420")
-    time.sleep(1)
+    time.sleep(0.6)
     shot("player-doppeltipp")
-    if tap_text("コメント", exact=False, wait=3):
-        shot("player-kommentare")
-        sh("input keyevent 4")
-        time.sleep(1)
-    # nach unten ziehen -> Mini-Player
+    media("nach Doppeltipp")
     swipe(540, 420, 540, 2100, 300, 2)
     shot("mini-player")
-    tap(400, NAV_Y - 155, 2)
+    nav(4, 2)
+    shot("mini-player-bibliothek")
+    tap(500, NAV_Y - 155, 2)
     shot("player-wieder-gross")
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(4)
@@ -133,61 +154,71 @@ try:
     sh("input keyevent 3")
     time.sleep(4)
     shot("bild-im-bild")
+    media("im Hintergrund")
     sh(f"am start -n {PKG}/.MainActivity")
     time.sleep(3)
     shot("zurueck-in-app")
-    sh("input keyevent 4")
-    time.sleep(2)
+    tap(540, 420, 0.6)
+    tap(540, 400, 1)  # Pause, danach ist die Oberfläche ruhig genug für die Textsuche
+    if tap_text("コメント", exact=False, wait=3):
+        shot("player-kommentare")
 
-    nav(1, 10)
+
+def shorts():
+    restart()
+    nav(1, 12)
     shot("shorts")
-    swipe(540, 1800, 540, 500, 180, 7)
-    shot("shorts-2")
-    swipe(540, 1800, 540, 500, 180, 7)
-    shot("shorts-3")
+    for i in range(4):
+        swipe(540, 1800, 540, 500, 180, 7)
+        shot(f"shorts-{i + 2}")
     tap(540, 1200, 1.5)
     shot("shorts-pause")
+    tap(640, 230, 10)
+    shot("shorts-thema")
 
-    nav(0, 2)
-    tap_text("検索", "Search", wait=2)
+
+def search():
+    restart()
+    tap(882, TOP, 2)
     sh("input text miku")
     time.sleep(3)
     shot("suche-vorschlaege")
     sh("input keyevent 66")
-    time.sleep(6)
+    time.sleep(7)
     shot("suche-ergebnis")
-    # ⋮-Menü und Kanalseite über das erste Ergebnis
-    if tap_text("More", "Mehr", "その他", exact=False, wait=2):
+    if tap_text("More", "その他", "Mehr", exact=False, wait=2):
         shot("menue")
-        if tap_text("チャンネルへ", wait=6):
+        if tap_text("マイリストに追加", wait=2):
+            shot("playlist-auswahl")
+            back()
+        if tap_text("More", "その他", "Mehr", exact=False, wait=2) and tap_text("チャンネルへ", wait=7):
             shot("kanal")
-            swipe(540, 1900, 540, 700)
-            shot("kanal-weiter")
-            sh("input keyevent 4")
-            time.sleep(1)
-    tap(500, 900, 12)
+            back()
+    tap(500, 700, 14)
     shot("player-aus-suche")
-    swipe(540, 420, 540, 2100, 300, 2)
+    media("aus Suche")
 
+
+def rest():
+    restart()
     nav(3, 3)
     shot("follow-leer")
     nav(4, 3)
     shot("bibliothek")
-    swipe(540, 1900, 540, 900)
-    shot("bibliothek-weiter")
-    swipe(540, 900, 540, 1900)
-    if tap_text("Settings", "設定", wait=3):
-        shot("einstellungen")
-        for i in range(3):
-            swipe(540, 1900, 540, 500)
-            shot(f"einstellungen-{i + 2}")
-    # Schwung-Test: Messwerte der Bildausgabe beim Scrollen
-    sh("input keyevent 4")
-    nav(0, 2)
-    sh(f"dumpsys gfxinfo {PKG} reset")
-    for _ in range(8):
-        swipe(540, 2000, 540, 600, 150, 0.5)
-    say(re.sub(r"(?s).*?(Total frames rendered.*?Number Slow issue draw[^\n]*).*", r"\1", sh(f"dumpsys gfxinfo {PKG}"))[:900])
+    tap(1008, TOP, 3)
+    shot("einstellungen")
+    for i in range(3):
+        swipe(540, 1900, 540, 500)
+        shot(f"einstellungen-{i + 2}")
+
+
+try:
+    for part in (home, ranking_player, shorts, search, rest):
+        say("==", part.__name__)
+        try:
+            part()
+        except Exception as e:  # nächster Abschnitt trotzdem
+            say("   Abbruch:", repr(e))
 finally:
     full = adb("logcat", "-d", "-v", "time")
     open("tour/logcat.txt", "w").write(full)

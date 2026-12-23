@@ -102,7 +102,7 @@ object YouTubeShorts {
             artist = "",
             durationSec = -1,
             // 9:16-Vorschaubild
-            thumbnail = "https://i.ytimg.com/vi/$id/oardefault.jpg",
+            thumbnail = "https://i.ytimg.com/vi/$id/oar2.jpg",
             views = parseViews(viewsText(meta)),
             isShort = true,
         )

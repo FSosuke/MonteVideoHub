@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 35
         // Jeder CI-Lauf = neue Build-Nummer; daran erkennt der In-App-Updater neue Versionen.
-        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        val buildNumber = (findProperty("buildNumber") as String? ?: System.getenv("GITHUB_RUN_NUMBER"))?.toIntOrNull() ?: 1
         versionCode = buildNumber
         versionName = "0.2.$buildNumber"
 
